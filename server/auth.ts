@@ -7,8 +7,8 @@ import {
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 import { getDb } from "./db.ts";
 
-const SESSION_COOKIE_NAME = "jar_crm_session";
-const OAUTH_STATE_COOKIE_NAME = "jar_crm_oauth_state";
+const SESSION_COOKIE_NAME = "crm_edu_session";
+const OAUTH_STATE_COOKIE_NAME = "crm_edu_oauth_state";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 export interface SessionSale {
@@ -151,8 +151,13 @@ export function jsonResponse(
 }
 
 function getRequestOrigin(req: Request): string {
-  const proto = req.headers.get("x-forwarded-proto") || new URL(req.url).protocol.replace(":", "");
-  const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || new URL(req.url).host;
+  const proto =
+    req.headers.get("x-forwarded-proto") ||
+    new URL(req.url).protocol.replace(":", "");
+  const host =
+    req.headers.get("x-forwarded-host") ||
+    req.headers.get("host") ||
+    new URL(req.url).host;
   return `${proto}://${host}`;
 }
 
@@ -218,11 +223,9 @@ export async function handleAuthRoute(
     );
 
     const cookie = await createSessionCookie(userId, req);
-    return jsonResponse(
-      { id: userId, email, sale: saleRows[0] },
-      201,
-      { "Set-Cookie": cookie },
-    );
+    return jsonResponse({ id: userId, email, sale: saleRows[0] }, 201, {
+      "Set-Cookie": cookie,
+    });
   }
 
   // POST /api/auth/login
@@ -249,7 +252,11 @@ export async function handleAuthRoute(
     );
 
     const user = rows[0];
-    if (!user || !user.password_hash || !verifyPassword(password, user.password_hash)) {
+    if (
+      !user ||
+      !user.password_hash ||
+      !verifyPassword(password, user.password_hash)
+    ) {
       return jsonResponse({ message: "Invalid email or password" }, 401);
     }
     if (user.disabled) {
@@ -303,7 +310,7 @@ export async function handleAuthRoute(
           }),
         }).catch((err) => console.error("Resend email error:", err));
       } else {
-        console.info(`[Auth] Password reset link for ${email}: ${resetUrl}`);
+        console.warn(`[Auth] Password reset link for ${email}: ${resetUrl}`);
       }
     }
 
@@ -355,7 +362,10 @@ export async function handleAuthRoute(
     const tenantId = process.env.MICROSOFT_TENANT_ID || "common";
     if (!clientId) {
       return jsonResponse(
-        { message: "Microsoft SSO is not configured (missing MICROSOFT_CLIENT_ID)" },
+        {
+          message:
+            "Microsoft SSO is not configured (missing MICROSOFT_CLIENT_ID)",
+        },
         501,
       );
     }
@@ -398,7 +408,9 @@ export async function handleAuthRoute(
     const url = new URL(req.url);
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
-    const oauthError = url.searchParams.get("error_description") || url.searchParams.get("error");
+    const oauthError =
+      url.searchParams.get("error_description") ||
+      url.searchParams.get("error");
 
     if (oauthError) {
       return new Response(null, {
@@ -412,7 +424,10 @@ export async function handleAuthRoute(
     const cookies = parseCookies(req);
     const stateCookie = cookies[OAUTH_STATE_COOKIE_NAME];
     if (!code || !state || !stateCookie) {
-      return jsonResponse({ message: "Invalid OAuth callback parameters" }, 400);
+      return jsonResponse(
+        { message: "Invalid OAuth callback parameters" },
+        400,
+      );
     }
 
     try {
@@ -450,7 +465,9 @@ export async function handleAuthRoute(
         console.error("Microsoft token exchange failed:", errBody);
         return new Response(null, {
           status: 302,
-          headers: { Location: "/#/login?error=microsoft_token_exchange_failed" },
+          headers: {
+            Location: "/#/login?error=microsoft_token_exchange_failed",
+          },
         });
       }
 
@@ -486,7 +503,8 @@ export async function handleAuthRoute(
         });
       }
 
-      const allowedDomain = process.env.ALLOWED_EMAIL_DOMAIN?.trim().toLowerCase();
+      const allowedDomain =
+        process.env.ALLOWED_EMAIL_DOMAIN?.trim().toLowerCase();
       if (allowedDomain && !email.endsWith(`@${allowedDomain}`)) {
         return new Response(null, {
           status: 302,

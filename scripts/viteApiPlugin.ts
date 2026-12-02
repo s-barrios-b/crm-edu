@@ -3,7 +3,9 @@ import type { Plugin } from "vite";
 import { loadEnv } from "vite";
 import { handleApiRequest } from "../server/router.ts";
 
-async function readNodeBody(req: IncomingMessage): Promise<Uint8Array | undefined> {
+async function readNodeBody(
+  req: IncomingMessage,
+): Promise<Uint8Array | undefined> {
   if (req.method === "GET" || req.method === "HEAD") {
     return undefined;
   }
@@ -16,7 +18,7 @@ async function readNodeBody(req: IncomingMessage): Promise<Uint8Array | undefine
 
 export function viteApiPlugin(): Plugin {
   return {
-    name: "jar-crm-local-api",
+    name: "crm-edu-local-api",
     configResolved(config) {
       // Load all .env variables (including non-VITE_ vars like DATABASE_URL & AUTH_SECRET)
       const env = loadEnv(config.mode, config.root, "");
