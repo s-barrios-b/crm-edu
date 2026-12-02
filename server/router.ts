@@ -5,10 +5,10 @@ import {
   handleAuthRoute,
   hashPassword,
   jsonResponse,
-} from "./auth.ts";
-import { getDb } from "./db.ts";
-import { handleCalRoute, handleEmailRoute } from "./integrations.ts";
-import { isEmailConfigured, sendEmail } from "./mailer.ts";
+} from "./auth.js";
+import { getDb } from "./db.js";
+import { handleCalRoute, handleEmailRoute } from "./integrations.js";
+import { isEmailConfigured, sendEmail } from "./mailer.js";
 import {
   buildInsertQuery,
   buildOrderByClause,
@@ -18,7 +18,7 @@ import {
   RESOURCES_WITH_SALES_ID,
   selectColumnsSql,
   WRITABLE_RESOURCES,
-} from "./queryBuilder.ts";
+} from "./queryBuilder.js";
 
 export async function handleApiRequest(req: Request): Promise<Response> {
   try {

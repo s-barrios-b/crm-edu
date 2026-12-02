@@ -1,7 +1,7 @@
-import type { SessionSale } from "./auth.ts";
-import { jsonResponse } from "./auth.ts";
-import { getDb } from "./db.ts";
-import { getEmailProvider, isEmailConfigured, sendEmail } from "./mailer.ts";
+import type { SessionSale } from "./auth.js";
+import { jsonResponse } from "./auth.js";
+import { getDb } from "./db.js";
+import { getEmailProvider, isEmailConfigured, sendEmail } from "./mailer.js";
 
 const CAL_API_BASE = "https://api.cal.com/v2";
 

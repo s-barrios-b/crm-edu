@@ -5,7 +5,7 @@ import {
   buildUpdateQuery,
   buildWhereClause,
   parsePgArrayInput,
-} from "./queryBuilder.ts";
+} from "./queryBuilder.js";
 
 describe("server/queryBuilder", () => {
   it("parses PostgREST array literals and lists", () => {
@@ -52,7 +52,11 @@ describe("server/queryBuilder", () => {
   it("rejects unknown columns to prevent SQL injection", () => {
     const params: unknown[] = [];
     expect(() =>
-      buildWhereClause("contacts", { "1=1; DROP TABLE contacts--": "x" }, params),
+      buildWhereClause(
+        "contacts",
+        { "1=1; DROP TABLE contacts--": "x" },
+        params,
+      ),
     ).toThrow(/Invalid column/);
   });
 

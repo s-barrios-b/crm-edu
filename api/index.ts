@@ -1,8 +1,25 @@
-import { handleApiRequest } from "../server/router.ts";
+import { handleApiRequest } from "../server/router.js";
 
-export const GET = handleApiRequest;
-export const POST = handleApiRequest;
-export const PUT = handleApiRequest;
-export const PATCH = handleApiRequest;
-export const DELETE = handleApiRequest;
-export const OPTIONS = handleApiRequest;
+export function GET(req: Request): Promise<Response> {
+  return handleApiRequest(req);
+}
+
+export function POST(req: Request): Promise<Response> {
+  return handleApiRequest(req);
+}
+
+export function PUT(req: Request): Promise<Response> {
+  return handleApiRequest(req);
+}
+
+export function PATCH(req: Request): Promise<Response> {
+  return handleApiRequest(req);
+}
+
+export function DELETE(req: Request): Promise<Response> {
+  return handleApiRequest(req);
+}
+
+export function OPTIONS(req: Request): Promise<Response> {
+  return handleApiRequest(req);
+}

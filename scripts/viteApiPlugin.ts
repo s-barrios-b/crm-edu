@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import { loadEnv } from "vite";
-import { handleApiRequest } from "../server/router.ts";
+import { handleApiRequest } from "../server/router.js";
 
 async function readNodeBody(
   req: IncomingMessage,

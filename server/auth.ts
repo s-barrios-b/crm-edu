@@ -6,8 +6,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
-import { getDb } from "./db.ts";
-import { isEmailConfigured, sendEmail } from "./mailer.ts";
+import { getDb } from "./db.js";
+import { isEmailConfigured, sendEmail } from "./mailer.js";
 
 const SESSION_COOKIE_NAME = "crm_edu_session";
 const OAUTH_STATE_COOKIE_NAME = "crm_edu_oauth_state";
