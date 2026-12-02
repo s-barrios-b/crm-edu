@@ -7,6 +7,8 @@ import {
   jsonResponse,
 } from "./auth.ts";
 import { getDb } from "./db.ts";
+import { handleCalRoute, handleEmailRoute } from "./integrations.ts";
+import { isEmailConfigured, sendEmail } from "./mailer.ts";
 import {
   buildInsertQuery,
   buildOrderByClause,
@@ -53,7 +55,18 @@ export async function handleApiRequest(req: Request): Promise<Response> {
 
     const db = getDb();
 
-    // 4. File upload endpoint (Vercel Blob or Base64 fallback)
+    // 4. Cal.com & Resend integration endpoints
+    if (apiPath.startsWith("/cal")) {
+      const subpath = apiPath.slice(4) || "/";
+      return await handleCalRoute(req, subpath, currentSale);
+    }
+
+    if (apiPath.startsWith("/email")) {
+      const subpath = apiPath.slice(6) || "/";
+      return await handleEmailRoute(req, subpath, currentSale);
+    }
+
+    // 5. File upload endpoint (Vercel Blob or Base64 fallback)
     if (apiPath === "/upload" && req.method === "POST") {
       const formData = await req.formData();
       const file = formData.get("file");
@@ -226,7 +239,9 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         ? body.email.trim().toLowerCase()
         : target.email;
       const nextSecondary = Array.isArray(body.secondary_emails)
-        ? body.secondary_emails.map((e) => e.trim().toLowerCase()).filter(Boolean)
+        ? body.secondary_emails
+            .map((e) => e.trim().toLowerCase())
+            .filter(Boolean)
         : target.secondary_emails;
 
       // Check duplicates against other sales
@@ -321,26 +336,24 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         [tokenHash, expiresAt, rows[0].user_id],
       );
 
-      const proto = req.headers.get("x-forwarded-proto") || url.protocol.replace(":", "");
-      const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || url.host;
+      const proto =
+        req.headers.get("x-forwarded-proto") || url.protocol.replace(":", "");
+      const host =
+        req.headers.get("x-forwarded-host") ||
+        req.headers.get("host") ||
+        url.host;
       const resetUrl = `${proto}://${host}/#/set-password?token=${rawToken}`;
 
-      if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: process.env.EMAIL_FROM,
-            to: [rows[0].email],
-            subject: "Restablecer contraseña - Atomic CRM",
-            html: `<p>Haz clic en el siguiente enlace para definir tu contraseña:</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
-          }),
-        }).catch((err) => console.error("Resend email error:", err));
+      if (isEmailConfigured()) {
+        await sendEmail({
+          to: rows[0].email,
+          subject: "Restablecer contraseña - Atomic CRM",
+          html: `<p>Haz clic en el siguiente enlace para definir tu contraseña:</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+        }).catch((err) => console.error("Password reset email error:", err));
       } else {
-        console.info(`[Auth] Password reset link for ${rows[0].email}: ${resetUrl}`);
+        console.warn(
+          `[Auth] Password reset link for ${rows[0].email}: ${resetUrl}`,
+        );
       }
 
       return jsonResponse({ data: true });

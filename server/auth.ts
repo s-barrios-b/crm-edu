@@ -1,11 +1,13 @@
 import {
   createHash,
   randomBytes,
+  randomInt,
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 import { getDb } from "./db.ts";
+import { isEmailConfigured, sendEmail } from "./mailer.ts";
 
 const SESSION_COOKIE_NAME = "crm_edu_session";
 const OAUTH_STATE_COOKIE_NAME = "crm_edu_oauth_state";
@@ -228,6 +230,188 @@ export async function handleAuthRoute(
     });
   }
 
+  // POST /api/auth/register/request-code — Send 6-digit email verification OTP via Resend
+  if (subpath === "/register/request-code" && req.method === "POST") {
+    const body = (await req.json()) as { email?: string };
+    const email = body.email?.trim().toLowerCase();
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return jsonResponse(
+        { message: "Ingresa un correo electrónico válido." },
+        400,
+      );
+    }
+
+    const { rows: existing } = await db.query<{ id: string }>(
+      "SELECT id FROM public.auth_users WHERE email = $1 LIMIT 1",
+      [email],
+    );
+    if (existing[0]) {
+      return jsonResponse(
+        { message: "Ya existe una cuenta registrada con este correo." },
+        409,
+      );
+    }
+
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = createHash("sha256")
+      .update(`${email}:${code}`)
+      .digest("hex");
+
+    const verificationToken = await new SignJWT({
+      purpose: "register_otp",
+      email,
+      codeHash,
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt()
+      .setExpirationTime("10m")
+      .sign(getAuthSecret());
+
+    if (isEmailConfigured()) {
+      try {
+        await sendEmail({
+          to: email,
+          subject: `Tu código de verificación: ${code} - CRM Edu`,
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
+              <h2>Verificación de cuenta - CRM Edu</h2>
+              <p>Usa el siguiente código de 6 dígitos para completar tu registro (válido por 10 minutos):</p>
+              <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; padding: 16px; background: #f4f4f5; text-align: center; border-radius: 8px; margin: 20px 0;">
+                ${code}
+              </div>
+              <p style="color: #71717a; font-size: 13px;">Si no solicitaste crear una cuenta, puedes ignorar este mensaje.</p>
+            </div>
+          `,
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error("[Auth] OTP email failed:", message);
+        return jsonResponse(
+          {
+            message: `No se pudo enviar el correo de verificación: ${message}`,
+          },
+          502,
+        );
+      }
+    } else {
+      console.warn(`[Auth] Registration OTP code for ${email}: ${code}`);
+    }
+
+    return jsonResponse({
+      ok: true,
+      verificationToken,
+      expiresInSeconds: 600,
+    });
+  }
+
+  // POST /api/auth/register/verify — Verify 6-digit OTP and create user account
+  if (subpath === "/register/verify" && req.method === "POST") {
+    const body = (await req.json()) as {
+      email?: string;
+      code?: string;
+      verificationToken?: string;
+      first_name?: string;
+      last_name?: string;
+      password?: string;
+    };
+
+    const email = body.email?.trim().toLowerCase();
+    const code = body.code?.trim();
+    const verificationToken = body.verificationToken?.trim();
+    const first_name = body.first_name?.trim() || "Usuario";
+    const last_name = body.last_name?.trim() || "CRM";
+    const password = body.password;
+
+    if (!email || !code || !verificationToken) {
+      return jsonResponse(
+        { message: "Correo, código y token de verificación son obligatorios." },
+        400,
+      );
+    }
+    if (!password || password.length < 6) {
+      return jsonResponse(
+        { message: "La contraseña debe tener al menos 6 caracteres." },
+        400,
+      );
+    }
+
+    try {
+      const { payload } = await jwtVerify(verificationToken, getAuthSecret());
+      if (
+        payload.purpose !== "register_otp" ||
+        payload.email !== email ||
+        typeof payload.codeHash !== "string"
+      ) {
+        return jsonResponse(
+          { message: "Token de verificación inválido." },
+          400,
+        );
+      }
+
+      const expectedHash = createHash("sha256")
+        .update(`${email}:${code}`)
+        .digest("hex");
+      const expectedBuf = Buffer.from(expectedHash, "hex");
+      const actualBuf = Buffer.from(payload.codeHash, "hex");
+      if (
+        expectedBuf.length !== actualBuf.length ||
+        !timingSafeEqual(expectedBuf, actualBuf)
+      ) {
+        return jsonResponse(
+          { message: "El código de verificación es incorrecto." },
+          400,
+        );
+      }
+    } catch {
+      return jsonResponse(
+        {
+          message: "El código de verificación ha expirado. Solicita uno nuevo.",
+        },
+        400,
+      );
+    }
+
+    const { rows: existing } = await db.query<{ id: string }>(
+      "SELECT id FROM public.auth_users WHERE email = $1 LIMIT 1",
+      [email],
+    );
+    if (existing[0]) {
+      return jsonResponse(
+        { message: "Ya existe una cuenta registrada con este correo." },
+        409,
+      );
+    }
+
+    const { rows: countRows } = await db.query<{ count: number }>(
+      "SELECT count(id)::int AS count FROM public.sales",
+    );
+    const isAdmin =
+      (countRows[0]?.count ?? 0) === 0 ||
+      email === "sebastianbarriosbarrios@gmail.com";
+
+    const passwordHash = hashPassword(password);
+    const { rows: userRows } = await db.query<{ id: string }>(
+      `INSERT INTO public.auth_users (email, password_hash)
+       VALUES ($1, $2)
+       RETURNING id`,
+      [email, passwordHash],
+    );
+    const userId = userRows[0].id;
+
+    const { rows: saleRows } = await db.query<SessionSale>(
+      `INSERT INTO public.sales (first_name, last_name, email, user_id, administrator, disabled)
+       VALUES ($1, $2, $3, $4, $5, false)
+       RETURNING id, user_id, email, first_name, last_name, administrator, disabled, avatar, secondary_emails`,
+      [first_name, last_name, email, userId, isAdmin],
+    );
+
+    const cookie = await createSessionCookie(userId, req);
+    return jsonResponse({ id: userId, email, sale: saleRows[0] }, 201, {
+      "Set-Cookie": cookie,
+    });
+  }
+
   // POST /api/auth/login
   if (subpath === "/login" && req.method === "POST") {
     const body = (await req.json()) as { email?: string; password?: string };
@@ -295,20 +479,12 @@ export async function handleAuthRoute(
 
     if (rowCount && rowCount > 0) {
       const resetUrl = `${getRequestOrigin(req)}/#/set-password?token=${rawToken}`;
-      if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: process.env.EMAIL_FROM,
-            to: [email],
-            subject: "Restablecer contraseña - Atomic CRM",
-            html: `<p>Haz clic en el siguiente enlace para definir tu nueva contraseña (válido por 1 hora):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
-          }),
-        }).catch((err) => console.error("Resend email error:", err));
+      if (isEmailConfigured()) {
+        await sendEmail({
+          to: email,
+          subject: "Restablecer contraseña - Atomic CRM",
+          html: `<p>Haz clic en el siguiente enlace para definir tu nueva contraseña (válido por 1 hora):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+        }).catch((err) => console.error("Password reset email error:", err));
       } else {
         console.warn(`[Auth] Password reset link for ${email}: ${resetUrl}`);
       }
@@ -484,9 +660,22 @@ export async function handleAuthRoute(
           `https://login.microsoftonline.com/${tenantId}/discovery/v2.0/keys`,
         ),
       );
-      const { payload } = await jwtVerify(tokenData.id_token, jwks, {
+      const verifyOptions: { audience: string; issuer?: string } = {
         audience: clientId,
-      });
+      };
+      if (
+        tenantId &&
+        tenantId !== "common" &&
+        tenantId !== "organizations" &&
+        tenantId !== "consumers"
+      ) {
+        verifyOptions.issuer = `https://login.microsoftonline.com/${tenantId}/v2.0`;
+      }
+      const { payload } = await jwtVerify(
+        tokenData.id_token,
+        jwks,
+        verifyOptions,
+      );
 
       const email = String(
         payload.preferred_username || payload.email || "",
@@ -541,10 +730,19 @@ export async function handleAuthRoute(
           [oid, userId],
         );
       } else {
+        const allowAutoProvision =
+          process.env.MICROSOFT_AUTO_PROVISION === "true";
         const { rows: countRows } = await db.query<{ count: number }>(
           "SELECT count(id)::int AS count FROM public.sales",
         );
         const isFirstUser = (countRows[0]?.count ?? 0) === 0;
+
+        if (!isFirstUser && !allowAutoProvision) {
+          return new Response(null, {
+            status: 302,
+            headers: { Location: "/#/login?error=user_not_authorized" },
+          });
+        }
 
         const { rows: newUser } = await db.query<{ id: string }>(
           `INSERT INTO public.auth_users (email, microsoft_oid)

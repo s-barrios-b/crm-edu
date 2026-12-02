@@ -9,10 +9,8 @@ import { useConfigurationContext } from "@/components/atomic-crm/root/Configurat
 import cucHorizontalLogo from "@/components/atomic-crm/root/logos/logo_cuc_horizontal_dark.svg";
 import { SSOAuthButton } from "./SSOAuthButton";
 import {
-  allowedEmailDomain,
   disableEmailPasswordAuthentication,
   googleWorkplaceDomain,
-  microsoftSsoEnabled,
 } from "./authConfig";
 
 /**
@@ -29,11 +27,48 @@ export const LoginPage = (props: { redirectTo?: string }) => {
   const { redirectTo } = props;
   const [loading, setLoading] = useState(false);
   const hasDisplayedRecoveryNotification = useRef(false);
+  const hasDisplayedOAuthError = useRef(false);
   const location = useLocation();
   const navigate = useNavigate();
   const login = useLogin();
   const notify = useNotify();
   const translate = useTranslate();
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(location.search);
+    const oauthError = searchParams.get("error");
+    if (!oauthError || hasDisplayedOAuthError.current) {
+      return;
+    }
+
+    hasDisplayedOAuthError.current = true;
+    const errorMap: Record<string, string> = {
+      account_disabled:
+        "Tu cuenta está deshabilitada. Contacta al administrador.",
+      user_not_authorized:
+        "Tu correo institucional no está autorizado en el CRM. Solicita acceso al administrador.",
+      microsoft_token_exchange_failed:
+        "No se pudo completar el inicio de sesión con Microsoft.",
+      microsoft_auth_error:
+        "No se pudo completar el inicio de sesión con Microsoft.",
+      missing_id_token:
+        "No se pudo completar el inicio de sesión con Microsoft.",
+      missing_microsoft_email:
+        "No se pudo obtener el correo electrónico desde Microsoft.",
+    };
+    const message = errorMap[oauthError] ?? oauthError;
+    notify(message, { type: "error" });
+
+    searchParams.delete("error");
+    const nextSearch = searchParams.toString();
+    navigate(
+      {
+        pathname: location.pathname,
+        search: nextSearch ? `?${nextSearch}` : "",
+      },
+      { replace: true },
+    );
+  }, [location.pathname, location.search, navigate, notify]);
 
   useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -151,20 +186,6 @@ export const LoginPage = (props: { redirectTo?: string }) => {
                 </div>
               </Form>
             )}
-            {microsoftSsoEnabled ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full cursor-pointer"
-                onClick={() => {
-                  window.location.href = "/api/auth/microsoft";
-                }}
-              >
-                {allowedEmailDomain
-                  ? `Iniciar sesión con Microsoft (@${allowedEmailDomain})`
-                  : "Iniciar sesión con Microsoft"}
-              </Button>
-            ) : null}
             {googleWorkplaceDomain ? (
               <SSOAuthButton className="w-full" domain={googleWorkplaceDomain}>
                 {translate("crm.auth.sign_in_google_workspace", {
@@ -173,14 +194,22 @@ export const LoginPage = (props: { redirectTo?: string }) => {
               </SSOAuthButton>
             ) : null}
             {disableEmailPasswordAuthentication ? null : (
-              <Link
-                to={"/forgot-password"}
-                className="block text-sm text-center hover:underline"
-              >
-                {translate("ra-supabase.auth.forgot_password", {
-                  _: "Forgot password?",
-                })}
-              </Link>
+              <div className="flex flex-col gap-2 text-center">
+                <Link
+                  to={"/sign-up"}
+                  className="block text-sm font-medium text-primary hover:underline"
+                >
+                  ¿No tienes cuenta? Crear cuenta con código por correo
+                </Link>
+                <Link
+                  to={"/forgot-password"}
+                  className="block text-sm text-muted-foreground hover:underline"
+                >
+                  {translate("ra-supabase.auth.forgot_password", {
+                    _: "Forgot password?",
+                  })}
+                </Link>
+              </div>
             )}
           </div>
         </div>

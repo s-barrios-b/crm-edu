@@ -31,6 +31,7 @@ import { ContactTasksList } from "./ContactTasksList";
 import type { Contact } from "../types";
 import { Avatar } from "./Avatar";
 import { ContactAside } from "./ContactAside";
+import { ContactIntegrationsActions } from "./ContactIntegrationsActions";
 import { useTrackRecentContact } from "./useRecentContacts";
 import { MobileBackButton } from "../misc/MobileBackButton";
 
@@ -159,6 +160,7 @@ const ContactShowContentMobile = () => {
               </ReferenceField>
             </div>
           </div>
+          <ContactIntegrationsActions />
         </div>
 
         <Tabs
@@ -313,6 +315,7 @@ const ContactShowContent = () => {
                 </ReferenceField>
               </div>
             </div>
+            <ContactIntegrationsActions />
             <InfiniteListBase
               resource="contact_notes"
               filter={{ contact_id: record.id }}

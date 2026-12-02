@@ -1,82 +1,30 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
-import { useDataProvider, useLogin, useNotify, useTranslate } from "ra-core";
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, MailCheck } from "lucide-react";
+import { useNotify, useTranslate } from "ra-core";
 import { useForm, type SubmitHandler } from "react-hook-form";
-import { Navigate, useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Notification } from "@/components/admin/notification";
 
-import type { CrmDataProvider } from "../providers/types";
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import type { SignUpData } from "../types";
-import { LoginSkeleton } from "./LoginSkeleton";
-import { Notification } from "@/components/admin/notification";
-import { ConfirmationRequired } from "./ConfirmationRequired";
-import { SSOAuthButton } from "./SSOAuthButton";
-import {
-  allowedEmailDomain,
-  googleWorkplaceDomain,
-  microsoftSsoEnabled,
-} from "./authConfig";
 
 export const SignupPage = () => {
   const queryClient = useQueryClient();
-  const dataProvider = useDataProvider<CrmDataProvider>();
   const { darkModeLogo, lightModeLogo, title } = useConfigurationContext();
   const navigate = useNavigate();
   const translate = useTranslate();
-  const { data: isInitialized, isPending } = useQuery({
-    queryKey: ["init"],
-    queryFn: async () => {
-      return dataProvider.isInitialized();
-    },
-  });
-
-  const { isPending: isSignUpPending, mutate } = useMutation({
-    mutationKey: ["signup"],
-    mutationFn: async (data: SignUpData) => {
-      return dataProvider.signUp(data);
-    },
-    onSuccess: (data) => {
-      login({
-        email: data.email,
-        password: data.password,
-        redirectTo: "/contacts",
-      })
-        .then(() => {
-          notify("crm.auth.signup.initial_user_created", {
-            messageArgs: {
-              _: "Initial user successfully created",
-            },
-          });
-          // FIXME: We should probably provide a hook for that in the ra-core package
-          queryClient.invalidateQueries({
-            queryKey: ["auth", "canAccess"],
-          });
-        })
-        .catch((err) => {
-          if (err.code === "email_not_confirmed") {
-            // An email confirmation is required to continue.
-            navigate(ConfirmationRequired.path);
-          } else {
-            notify("crm.auth.sign_in_failed", {
-              type: "error",
-              messageArgs: {
-                _: "Failed to log in.",
-              },
-            });
-            navigate("/login");
-          }
-        });
-    },
-    onError: (error) => {
-      notify(error.message);
-    },
-  });
-
-  const login = useLogin();
   const notify = useNotify();
+
+  const [step, setStep] = useState<"details" | "verify">("details");
+  const [verificationToken, setVerificationToken] = useState<string>("");
+  const [otpCode, setOtpCode] = useState<string>("");
+  const [pendingData, setPendingData] = useState<SignUpData | null>(null);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   const {
     register,
@@ -86,134 +34,256 @@ export const SignupPage = () => {
     mode: "onChange",
   });
 
-  if (isPending) {
-    return <LoginSkeleton />;
-  }
+  const requestVerificationCode = async (data: SignUpData) => {
+    setSendingCode(true);
+    try {
+      const res = await fetch("/api/auth/register/request-code", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: data.email }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        verificationToken?: string;
+        message?: string;
+      };
+      if (!res.ok || !json.verificationToken) {
+        throw new Error(
+          json.message || "No se pudo enviar el código de verificación.",
+        );
+      }
 
-  // For the moment, we only allow one user to sign up. Other users must be created by the administrator.
-  if (isInitialized) {
-    return <Navigate to="/login" />;
-  }
+      setPendingData(data);
+      setVerificationToken(json.verificationToken);
+      setStep("verify");
+      notify(
+        `Enviamos un código de 6 dígitos a ${data.email}. Revisa tu bandeja de entrada.`,
+        { type: "success" },
+      );
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Error al enviar el código de verificación.",
+        { type: "error" },
+      );
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
-  const onSubmit: SubmitHandler<SignUpData> = async (data) => {
-    mutate(data);
+  const onSubmitDetails: SubmitHandler<SignUpData> = async (data) => {
+    if (data.password.length < 6) {
+      notify("La contraseña debe tener al menos 6 caracteres.", {
+        type: "error",
+      });
+      return;
+    }
+    await requestVerificationCode(data);
+  };
+
+  const onVerifyAndCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingData || !verificationToken) return;
+
+    const cleanCode = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      notify("Ingresa el código de 6 dígitos enviado a tu correo.", {
+        type: "error",
+      });
+      return;
+    }
+
+    setVerifying(true);
+    try {
+      const res = await fetch("/api/auth/register/verify", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...pendingData,
+          code: cleanCode,
+          verificationToken,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        message?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.message || "No se pudo verificar el código.");
+      }
+
+      await queryClient.invalidateQueries();
+      notify("Cuenta verificada y creada correctamente.", { type: "success" });
+      navigate("/contacts", { replace: true });
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Error al verificar el código.",
+        { type: "error" },
+      );
+    } finally {
+      setVerifying(false);
+    }
   };
 
   return (
-    <div className="h-screen p-8">
+    <div className="min-h-screen p-8 flex flex-col">
       <div className="flex items-center gap-3">
-        <img
-          src={darkModeLogo}
-          alt={title}
-          className="[.light_&]:hidden h-7"
-        />
-        <img
-          src={lightModeLogo}
-          alt={title}
-          className="[.dark_&]:hidden h-7"
-        />
+        <img src={darkModeLogo} alt={title} className="[.light_&]:hidden h-7" />
+        <img src={lightModeLogo} alt={title} className="[.dark_&]:hidden h-7" />
         <h1 className="text-xl font-bold tracking-tight text-primary dark:text-foreground">
           {title}
         </h1>
       </div>
-      <div className="h-full">
-        <div className="max-w-sm mx-auto h-full flex flex-col justify-center gap-4">
-          <h1 className="text-2xl font-bold mb-4">
-            {translate("crm.auth.welcome_title", {
-              _: "Welcome to Atomic CRM",
-            })}
-          </h1>
-          <p className="text-base mb-4">
-            {translate("crm.auth.signup.create_first_user", {
-              _: "Create the first user account to complete the setup.",
-            })}
-          </p>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="first_name">
-                {translate("crm.auth.first_name")}
-              </Label>
-              <Input
-                {...register("first_name", { required: true })}
-                id="first_name"
-                type="text"
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="last_name">
-                {translate("crm.auth.last_name")}
-              </Label>
-              <Input
-                {...register("last_name", { required: true })}
-                id="last_name"
-                type="text"
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="email">{translate("ra.auth.email")}</Label>
-              <Input
-                {...register("email", { required: true })}
-                id="email"
-                type="email"
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="password">{translate("ra.auth.password")}</Label>
-              <Input
-                {...register("password", { required: true })}
-                id="password"
-                type="password"
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-4 justify-between items-center mt-8">
+      <div className="flex-1 flex items-center justify-center py-8">
+        <div className="w-full max-w-sm flex flex-col gap-4">
+          <h1 className="text-2xl font-bold">Crear cuenta</h1>
+          {step === "details" ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                Regístrate con cualquier correo electrónico. Te enviaremos un
+                código de 6 dígitos para verificar tu cuenta.
+              </p>
+              <form
+                onSubmit={handleSubmit(onSubmitDetails)}
+                className="space-y-4"
+              >
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="first_name">
+                    {translate("crm.auth.first_name", { _: "Nombre" })}
+                  </Label>
+                  <Input
+                    {...register("first_name", { required: true })}
+                    id="first_name"
+                    type="text"
+                    required
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="last_name">
+                    {translate("crm.auth.last_name", { _: "Apellido" })}
+                  </Label>
+                  <Input
+                    {...register("last_name", { required: true })}
+                    id="last_name"
+                    type="text"
+                    required
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="email">
+                    {translate("ra.auth.email", { _: "Correo electrónico" })}
+                  </Label>
+                  <Input
+                    {...register("email", { required: true })}
+                    id="email"
+                    type="email"
+                    placeholder="nombre@ejemplo.com"
+                    required
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="password">
+                    {translate("ra.auth.password", { _: "Contraseña" })}
+                  </Label>
+                  <Input
+                    {...register("password", { required: true, minLength: 6 })}
+                    id="password"
+                    type="password"
+                    placeholder="Mínimo 6 caracteres"
+                    required
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={!isValid || sendingCode}
+                  className="w-full cursor-pointer"
+                >
+                  {sendingCode ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      Enviando código...
+                    </>
+                  ) : (
+                    "Enviar código de verificación"
+                  )}
+                </Button>
+              </form>
+            </>
+          ) : (
+            <form onSubmit={onVerifyAndCreate} className="space-y-4">
+              <div className="rounded-lg border p-4 bg-muted/40 flex items-start gap-3">
+                <MailCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                <p className="text-sm text-muted-foreground">
+                  Ingresa el código de 6 dígitos que enviamos a{" "}
+                  <span className="font-medium text-foreground">
+                    {pendingData?.email}
+                  </span>
+                  .
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="otp_code">Código de verificación</Label>
+                <Input
+                  id="otp_code"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) =>
+                    setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  className="text-center tracking-[0.4em] text-lg font-mono"
+                  required
+                />
+              </div>
               <Button
                 type="submit"
-                disabled={!isValid || isSignUpPending}
-                className="w-full"
+                disabled={verifying || otpCode.length !== 6}
+                className="w-full cursor-pointer"
               >
-                {isSignUpPending ? (
+                {verifying ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    {translate("crm.auth.signup.creating", {
-                      _: "Creating...",
-                    })}
+                    Verificando...
                   </>
                 ) : (
-                  translate("crm.auth.signup.create_account", {
-                    _: "Create account",
-                  })
+                  "Verificar y crear cuenta"
                 )}
               </Button>
-              {microsoftSsoEnabled ? (
-                <Button
+              <div className="flex items-center justify-between text-xs">
+                <button
                   type="button"
-                  variant="outline"
-                  className="w-full cursor-pointer"
+                  className="text-muted-foreground hover:underline cursor-pointer"
                   onClick={() => {
-                    window.location.href = "/api/auth/microsoft";
+                    setStep("details");
+                    setOtpCode("");
                   }}
                 >
-                  {allowedEmailDomain
-                    ? `Continuar con Microsoft (@${allowedEmailDomain})`
-                    : "Continuar con Microsoft"}
-                </Button>
-              ) : null}
-              {googleWorkplaceDomain ? (
-                <SSOAuthButton
-                  className="w-full"
-                  domain={googleWorkplaceDomain}
+                  Cambiar correo
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingCode}
+                  className="text-primary hover:underline cursor-pointer"
+                  onClick={() =>
+                    pendingData && requestVerificationCode(pendingData)
+                  }
                 >
-                  {translate("crm.auth.sign_in_google_workspace", {
-                    _: "Sign in with Google Workplace",
-                  })}
-                </SSOAuthButton>
-              ) : null}
-            </div>
-          </form>
+                  {sendingCode ? "Reenviando..." : "Reenviar código"}
+                </button>
+              </div>
+            </form>
+          )}
+          <Link
+            to="/login"
+            className="block text-sm text-center text-muted-foreground hover:underline mt-2"
+          >
+            ¿Ya tienes cuenta? Iniciar sesión
+          </Link>
         </div>
       </div>
       <Notification />
