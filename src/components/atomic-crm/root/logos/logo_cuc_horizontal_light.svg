@@ -1,0 +1,38 @@
+<svg width="640" height="100" viewBox="0 0 640 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- First C -->
+  <path
+    d="M12 0H84A12 12 0 0 1 96 12V39A3 3 0 0 1 93 42H67.42A21 21 0 1 0 67.42 58H93A3 3 0 0 1 96 61V88A12 12 0 0 1 84 100H12A12 12 0 0 1 0 88V12A12 12 0 0 1 12 0Z"
+    fill="#A3161A"
+  />
+  <!-- U (Isotipo) -->
+  <path
+    transform="translate(104, 0)"
+    d="M0 12A12 12 0 0 1 12 0H39A3 3 0 0 1 42 3V30.97A22.5 22.5 0 1 0 58 30.97V3A3 3 0 0 1 61 0H88A12 12 0 0 1 100 12V88A12 12 0 0 1 88 100H12A12 12 0 0 1 0 88V12Z"
+    fill="#A3161A"
+  />
+  <!-- Second C -->
+  <path
+    transform="translate(212, 0)"
+    d="M12 0H84A12 12 0 0 1 96 12V39A3 3 0 0 1 93 42H67.42A21 21 0 1 0 67.42 58H93A3 3 0 0 1 96 61V88A12 12 0 0 1 84 100H12A12 12 0 0 1 0 88V12A12 12 0 0 1 12 0Z"
+    fill="#A3161A"
+  />
+  <!-- Wordmark -->
+  <text
+    x="326"
+    y="44"
+    fill="#A3161A"
+    font-family="'Red Hat Display', system-ui, -apple-system, sans-serif"
+    font-size="45"
+    font-weight="300"
+    letter-spacing="-0.8"
+  >UNIVERSIDAD</text>
+  <text
+    x="326"
+    y="94"
+    fill="#A3161A"
+    font-family="'Red Hat Display', system-ui, -apple-system, sans-serif"
+    font-size="45"
+    font-weight="300"
+    letter-spacing="-0.8"
+  >DE LA COSTA</text>
+</svg>

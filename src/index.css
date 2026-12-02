@@ -1,0 +1,223 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Red Hat Display", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-cuc-auburn: var(--cuc-auburn);
+  --color-cuc-auburn-dark: var(--cuc-auburn-dark);
+  --color-cuc-satin-gold: var(--cuc-satin-gold);
+  --color-cuc-gold: var(--cuc-gold);
+  --color-cuc-forest-green: var(--cuc-forest-green);
+  --color-cuc-davys-gray: var(--cuc-davys-gray);
+  --color-cuc-silver-dark: var(--cuc-silver-dark);
+  --color-cuc-silver: var(--cuc-silver);
+}
+
+:root {
+  --radius: 0.625rem;
+  /* CUC — Universidad de la Costa Brand Palette */
+  --cuc-auburn: #a3161a;
+  --cuc-auburn-dark: #6d0d10;
+  --cuc-satin-gold: #c9a227;
+  --cuc-gold: #fcd116;
+  --cuc-forest-green: #078930;
+  --cuc-davys-gray: #595959;
+  --cuc-silver-dark: #a5a5a5;
+  --cuc-silver: #cccccc;
+  --cuc-gradient: linear-gradient(180deg, #a3161a 0%, #6d0d10 100%);
+
+  --background: #ffffff;
+  --foreground: #262626;
+  --card: #ffffff;
+  --card-foreground: #262626;
+  --popover: #ffffff;
+  --popover-foreground: #262626;
+  --primary: #a3161a;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #595959;
+  --muted: #f4f4f4;
+  --muted-foreground: #595959;
+  --accent: #fdf2f2;
+  --accent-foreground: #a3161a;
+  --destructive: #8b1115;
+  --border: #e0e0e0;
+  --input: #cccccc;
+  --ring: #a3161a;
+  --chart-1: #a3161a;
+  --chart-2: #078930;
+  --chart-3: #c9a227;
+  --chart-4: #fcd116;
+  --chart-5: #595959;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #262626;
+  --sidebar-primary: #a3161a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #fdf2f2;
+  --sidebar-accent-foreground: #a3161a;
+  --sidebar-border: #e0e0e0;
+  --sidebar-ring: #a3161a;
+  --avatar-0: #f6d5d6;
+  --avatar-1: #f5e6b3;
+  --avatar-2: #cdebd7;
+  --avatar-3: #e5e5e5;
+  --avatar-4: #f3d0b5;
+  --avatar-5: #d6e4f0;
+  --avatar-6: #ebd5e6;
+  --avatar-7: #f9e4b7;
+  --avatar-8: #d8e8d8;
+  --avatar-9: #dcdcdc;
+}
+
+.dark {
+  --background: #141414;
+  --foreground: #f5f5f5;
+  --card: #1e1e1e;
+  --card-foreground: #f5f5f5;
+  --popover: #1e1e1e;
+  --popover-foreground: #f5f5f5;
+  --primary: #c81e23;
+  --primary-foreground: #ffffff;
+  --secondary: #2a2a2a;
+  --secondary-foreground: #e5e5e5;
+  --muted: #262626;
+  --muted-foreground: #a5a5a5;
+  --accent: #331617;
+  --accent-foreground: #ffffff;
+  --destructive: #ef4444;
+  --border: rgba(204, 204, 204, 0.15);
+  --input: rgba(204, 204, 204, 0.2);
+  --ring: #c81e23;
+  --chart-1: #d92b30;
+  --chart-2: #16a34a;
+  --chart-3: #d9b338;
+  --chart-4: #fcd116;
+  --chart-5: #a5a5a5;
+  --sidebar: #1a1a1a;
+  --sidebar-foreground: #f5f5f5;
+  --sidebar-primary: #c81e23;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #331617;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(204, 204, 204, 0.12);
+  --sidebar-ring: #c81e23;
+  --avatar-0: #5c191c;
+  --avatar-1: #5c4b14;
+  --avatar-2: #124724;
+  --avatar-3: #3d3d3d;
+  --avatar-4: #5a321a;
+  --avatar-5: #1f3a52;
+  --avatar-6: #4d2244;
+  --avatar-7: #594112;
+  --avatar-8: #1c4a2e;
+  --avatar-9: #474747;
+}
+
+a,
+button {
+  cursor: pointer;
+}
+
+input {
+  cursor: text;
+}
+
+/* Prevent mobile zoom on input focus by ensuring 16px minimum font size */
+@media screen and (max-width: 768px) {
+  html {
+    font-size: 17px;
+  }
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+a[aria-disabled="true"],
+button[aria-disabled="true"],
+button:disabled,
+input[aria-disabled="true"],
+input:disabled {
+  cursor: not-allowed;
+}
+
+input[type="date"],
+input[type="datetime-local"],
+input[type="month"],
+input[type="time"] {
+  position: relative;
+}
+
+.dark ::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  position: absolute;
+  right: 0.75rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+}
+
+body {
+  font-family: "Red Hat Display", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+.bg-cuc-gradient {
+  background: var(--cuc-gradient);
+}
+
+/* The mobile pull-to-refresh (see layout/PullToRefresh.tsx) owns the overscroll
+   gesture: without this, Chrome for Android runs its own pull-to-refresh — a full
+   page reload — on top of ours, and iOS rubber-bands the page under the indicator.
+   Suppressing both here is what lets our touch listeners stay passive.
+   767px is the mobile breakpoint of useIsMobile(). */
+@media (max-width: 767px) {
+  html {
+    overscroll-behavior-y: none;
+  }
+}
