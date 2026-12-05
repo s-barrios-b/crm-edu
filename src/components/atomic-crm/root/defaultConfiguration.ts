@@ -13,55 +13,55 @@ export const defaultCurrency = "USD";
 export const defaultTitle = "Universidad de la Costa";
 
 export const defaultCompanySectors = [
-  { value: "communication-services", label: "Communication Services" },
-  { value: "consumer-discretionary", label: "Consumer Discretionary" },
-  { value: "consumer-staples", label: "Consumer Staples" },
-  { value: "energy", label: "Energy" },
-  { value: "financials", label: "Financials" },
-  { value: "health-care", label: "Health Care" },
-  { value: "industrials", label: "Industrials" },
-  { value: "information-technology", label: "Information Technology" },
-  { value: "materials", label: "Materials" },
-  { value: "real-estate", label: "Real Estate" },
-  { value: "utilities", label: "Utilities" },
+  { value: "communication-services", label: "Servicios de Comunicación" },
+  { value: "consumer-discretionary", label: "Consumo Discrecional" },
+  { value: "consumer-staples", label: "Consumo Básico" },
+  { value: "energy", label: "Energía" },
+  { value: "financials", label: "Finanzas" },
+  { value: "health-care", label: "Salud" },
+  { value: "industrials", label: "Industria" },
+  { value: "information-technology", label: "Tecnología de la Información" },
+  { value: "materials", label: "Materiales" },
+  { value: "real-estate", label: "Bienes Raíces" },
+  { value: "utilities", label: "Servicios Públicos" },
 ];
 
 export const defaultDealStages = [
-  { value: "opportunity", label: "Opportunity" },
-  { value: "proposal-sent", label: "Proposal Sent" },
-  { value: "in-negociation", label: "In Negotiation" },
-  { value: "won", label: "Won" },
-  { value: "lost", label: "Lost" },
-  { value: "delayed", label: "Delayed" },
+  { value: "opportunity", label: "Oportunidad" },
+  { value: "proposal-sent", label: "Propuesta enviada" },
+  { value: "in-negociation", label: "En negociación" },
+  { value: "won", label: "Ganado" },
+  { value: "lost", label: "Perdido" },
+  { value: "delayed", label: "Aplazado" },
 ];
 
 export const defaultDealPipelineStatuses = ["won"];
 
 export const defaultDealCategories = [
-  { value: "other", label: "Other" },
-  { value: "copywriting", label: "Copywriting" },
-  { value: "print-project", label: "Print project" },
-  { value: "ui-design", label: "UI Design" },
-  { value: "website-design", label: "Website design" },
+  { value: "other", label: "Otro" },
+  { value: "copywriting", label: "Redacción" },
+  { value: "print-project", label: "Proyecto impreso" },
+  { value: "ui-design", label: "Diseño UI" },
+  { value: "website-design", label: "Diseño web" },
 ];
 
 export const defaultNoteStatuses = [
-  { value: "cold", label: "Cold", color: "#A5A5A5" },
-  { value: "warm", label: "Warm", color: "#C9A227" },
-  { value: "hot", label: "Hot", color: "#A3161A" },
-  { value: "in-contract", label: "In Contract", color: "#078930" },
+  { value: "cold", label: "Frío", color: "#A5A5A5" },
+  { value: "warm", label: "Tibio", color: "#C9A227" },
+  { value: "hot", label: "Caliente", color: "#A3161A" },
+  { value: "in-contract", label: "En contrato", color: "#078930" },
 ];
 
 export const defaultTaskTypes = [
-  { value: "none", label: "None" },
-  { value: "email", label: "Email" },
+  { value: "none", label: "Ninguno" },
+  { value: "email", label: "Correo" },
   { value: "demo", label: "Demo" },
-  { value: "lunch", label: "Lunch" },
-  { value: "meeting", label: "Meeting" },
-  { value: "follow-up", label: "Follow-up" },
-  { value: "thank-you", label: "Thank you" },
-  { value: "ship", label: "Ship" },
-  { value: "call", label: "Call" },
+  { value: "lunch", label: "Almuerzo" },
+  { value: "meeting", label: "Reunión" },
+  { value: "follow-up", label: "Seguimiento" },
+  { value: "thank-you", label: "Agradecimiento" },
+  { value: "ship", label: "Envío" },
+  { value: "call", label: "Llamada" },
 ];
 
 export const defaultConfiguration: ConfigurationContextValue = {

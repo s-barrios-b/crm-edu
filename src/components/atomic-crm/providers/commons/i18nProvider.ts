@@ -6,6 +6,11 @@ import { raSupabaseEnglishMessages } from "ra-supabase-language-english";
 import { raSupabaseFrenchMessages } from "ra-supabase-language-french";
 import { englishCrmMessages } from "./englishCrmMessages";
 import { frenchCrmMessages } from "./frenchCrmMessages";
+import { spanishCrmMessages } from "./spanishCrmMessages";
+import {
+  raSupabaseSpanishMessages,
+  spanishRaMessages,
+} from "./spanishRaMessages";
 
 const raSupabaseEnglishMessagesOverride = {
   "ra-supabase": {
@@ -49,6 +54,13 @@ const englishCatalog = mergeTranslations(
   englishCrmMessages,
 );
 
+const spanishCatalog = mergeTranslations(
+  englishCatalog,
+  spanishRaMessages,
+  raSupabaseSpanishMessages,
+  spanishCrmMessages,
+);
+
 const frenchCatalog = mergeTranslations(
   englishCatalog,
   frenchMessages,
@@ -57,9 +69,9 @@ const frenchCatalog = mergeTranslations(
   frenchCrmMessages,
 );
 
-export const getInitialLocale = (): "en" | "fr" => {
+export const getInitialLocale = (): "es" | "en" | "fr" => {
   if (typeof navigator === "undefined") {
-    return "en";
+    return "es";
   }
 
   const browserLocale = navigator.languages?.[0] ?? navigator.language;
@@ -67,18 +79,22 @@ export const getInitialLocale = (): "en" | "fr" => {
     return "fr";
   }
 
-  return "en";
+  return "es";
 };
 
 export const i18nProvider = polyglotI18nProvider(
   (locale) => {
+    if (locale === "en") {
+      return englishCatalog;
+    }
     if (locale === "fr") {
       return frenchCatalog;
     }
-    return englishCatalog;
+    return spanishCatalog;
   },
   getInitialLocale(),
   [
+    { locale: "es", name: "Español" },
     { locale: "en", name: "English" },
     { locale: "fr", name: "Français" },
   ],
