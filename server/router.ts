@@ -2,9 +2,13 @@ import { handleAuditRoute } from "./audit.js";
 import { getSessionSale, handleAuthRoute, jsonResponse } from "./auth.js";
 import { getDb, isTransientDbError, resetDbPool } from "./db.js";
 import { handleCalRoute, handleEmailRoute } from "./integrations.js";
+import { handleChecklistRoute } from "./routes/checklistRoutes.js";
+import { handleCronRoute } from "./routes/cronRoutes.js";
 import { handleDataRoute, handleRpcRoute } from "./routes/dataRoutes.js";
 import { handleDeletionRequestsRoute } from "./routes/deletionRequestsRoutes.js";
+import { handlePublicLeadRoute } from "./routes/publicLeadRoutes.js";
 import { handleReportsRoute } from "./routes/reportsRoutes.js";
+import { handleSavedViewsRoute } from "./routes/savedViewsRoutes.js";
 import { handleStorageRoute } from "./routes/storageRoutes.js";
 import { handleTemplatesRoute } from "./routes/templatesRoutes.js";
 import { handleUsersRoute } from "./routes/usersRoutes.js";
@@ -52,6 +56,18 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       return await handleAuthRoute(req, apiPath.slice(5) || "/");
     }
 
+    // 2.1 Public Web-to-Lead endpoints (no session cookie required)
+    if (apiPath.startsWith("/public/")) {
+      const publicRes = await handlePublicLeadRoute(req, apiPath, getDb());
+      if (publicRes) return publicRes;
+    }
+
+    // 2.2 Vercel Cron endpoints (protected via CRON_SECRET Bearer token)
+    if (apiPath.startsWith("/cron/")) {
+      const cronRes = await handleCronRoute(req, apiPath, getDb());
+      if (cronRes) return cronRes;
+    }
+
     // 3. Authenticated session guard
     const currentSale = await getSessionSale(req);
     if (!currentSale) {
@@ -68,9 +84,11 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       return await handleEmailRoute(req, apiPath.slice(6) || "/", currentSale);
     }
 
-    // 5. Storage (Cloudflare R2 + 9 GB cap), Deletion Requests, Reports/Custom Fields, Audit, RPCs, Users, and CRUD Data
+    // 5. Storage (Cloudflare R2 + 9 GB cap), Checklist, Saved Views, Deletion Requests, Reports/Custom Fields, Audit, RPCs, Users, and CRUD Data
     const routed =
       (await handleStorageRoute(req, url, apiPath, db, currentSale)) ??
+      (await handleChecklistRoute(req, url, apiPath, db, currentSale)) ??
+      (await handleSavedViewsRoute(req, url, apiPath, db, currentSale)) ??
       (await handleDeletionRequestsRoute(req, url, apiPath, db, currentSale)) ??
       (await handleReportsRoute(req, url, apiPath, db, currentSale)) ??
       (await handleTemplatesRoute(req, apiPath, db, currentSale)) ??

@@ -165,4 +165,23 @@ describe("neon authProvider fresh-visit login enforcement", () => {
       "true",
     );
   });
+
+  it("allows unauthenticated access to the public /#/interesado Web-to-Lead page", async () => {
+    mockNavigationType("navigate");
+    vi.stubGlobal("window", {
+      localStorage: localStorageMock,
+      sessionStorage: sessionStorageMock,
+      location: {
+        pathname: "/",
+        hash: "#/interesado",
+        href: "https://crm-edu-maest-doct.vercel.app/#/interesado",
+      },
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const authProvider = getAuthProvider();
+    await expect(authProvider.checkAuth({})).resolves.toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

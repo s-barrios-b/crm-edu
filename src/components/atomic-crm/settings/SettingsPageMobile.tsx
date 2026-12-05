@@ -44,7 +44,6 @@ import {
 
 import { MobileContent } from "../layout/MobileContent";
 import MobileHeader from "../layout/MobileHeader";
-import { ChangelogPage } from "../misc/ChangelogPage";
 import ImageEditorField from "../misc/ImageEditorField";
 import type { CrmDataProvider } from "../providers/types";
 import { config } from "../root/config";
@@ -593,7 +592,7 @@ const AboutSection = () => {
         <Item
           size="sm"
           className="cursor-pointer"
-          render={<Link to={ChangelogPage.path} />}
+          render={<Link to="/changelog" />}
         >
           <ItemContent>
             <ItemTitle className="font-normal">

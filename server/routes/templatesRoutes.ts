@@ -15,10 +15,23 @@ export async function handleTemplatesRoute(
   // GET /api/email-templates
   if (apiPath === "/email-templates" && req.method === "GET") {
     const { rows } = await db.query(
-      `SELECT id, name, subject, body_html, created_by, is_shared, updated_at
+      `SELECT id, name, stage, subject, body_html, created_by, is_shared, updated_at
        FROM public.email_templates
        WHERE is_shared = true OR created_by = $1
-       ORDER BY is_shared DESC, updated_at DESC, id DESC`,
+       ORDER BY
+         CASE stage
+           WHEN 'interesado' THEN 1
+           WHEN 'contactado' THEN 2
+           WHEN 'entrevista' THEN 3
+           WHEN 'postulado' THEN 4
+           WHEN 'inscrito' THEN 5
+           WHEN 'matriculado' THEN 6
+           WHEN 'perdido' THEN 7
+           ELSE 8
+         END,
+         is_shared DESC,
+         updated_at DESC,
+         id DESC`,
       [currentSale.id],
     );
     return jsonResponse({ data: rows });
@@ -28,11 +41,13 @@ export async function handleTemplatesRoute(
   if (apiPath === "/email-templates" && req.method === "POST") {
     const body = (await req.json()) as {
       name?: string;
+      stage?: string | null;
       subject?: string;
       body_html?: string;
       is_shared?: boolean;
     };
     const name = body.name?.trim();
+    const stage = body.stage?.trim() || null;
     const subject = body.subject?.trim();
     const bodyHtml = body.body_html?.trim();
 
@@ -48,10 +63,10 @@ export async function handleTemplatesRoute(
 
     const isShared = currentSale.administrator && Boolean(body.is_shared);
     const { rows } = await db.query(
-      `INSERT INTO public.email_templates (name, subject, body_html, created_by, is_shared, updated_at)
-       VALUES ($1, $2, $3, $4, $5, now())
+      `INSERT INTO public.email_templates (name, subject, body_html, created_by, is_shared, stage, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, now())
        RETURNING *`,
-      [name, subject, bodyHtml, currentSale.id, isShared],
+      [name, subject, bodyHtml, currentSale.id, isShared, stage],
     );
 
     await recordAuditLog(db, {
@@ -59,7 +74,7 @@ export async function handleTemplatesRoute(
       entityType: "email_templates",
       entityId: rows[0].id,
       action: "create",
-      changes: { name, is_shared: isShared },
+      changes: { name, stage, is_shared: isShared },
     });
 
     return jsonResponse({ data: rows[0] }, 201);
@@ -73,6 +88,7 @@ export async function handleTemplatesRoute(
       created_by: number | null;
       is_shared: boolean;
       name: string;
+      stage: string | null;
       subject: string;
       body_html: string;
     }>(`SELECT * FROM public.email_templates WHERE id = $1 LIMIT 1`, [id]);
@@ -93,12 +109,15 @@ export async function handleTemplatesRoute(
 
     const body = (await req.json()) as {
       name?: string;
+      stage?: string | null;
       subject?: string;
       body_html?: string;
       is_shared?: boolean;
     };
 
     const nextName = body.name?.trim() || tpl.name;
+    const nextStage =
+      body.stage !== undefined ? body.stage?.trim() || null : tpl.stage;
     const nextSubject = body.subject?.trim() || tpl.subject;
     const nextBody = body.body_html?.trim() || tpl.body_html;
     const nextShared =
@@ -108,10 +127,10 @@ export async function handleTemplatesRoute(
 
     const { rows } = await db.query(
       `UPDATE public.email_templates
-       SET name = $1, subject = $2, body_html = $3, is_shared = $4, updated_at = now()
-       WHERE id = $5
+       SET name = $1, subject = $2, body_html = $3, is_shared = $4, stage = $5, updated_at = now()
+       WHERE id = $6
        RETURNING *`,
-      [nextName, nextSubject, nextBody, nextShared, id],
+      [nextName, nextSubject, nextBody, nextShared, nextStage, id],
     );
 
     return jsonResponse({ data: rows[0] });

@@ -36,6 +36,7 @@ import { useTrackRecentContact } from "./useRecentContacts";
 import { MobileBackButton } from "../misc/MobileBackButton";
 import { AuditHistoryPanel } from "../misc/AuditHistoryPanel";
 import { CustomFieldsDisplay } from "../misc/CustomFieldsDisplay";
+import { ContactChecklistPanel } from "./ContactChecklistPanel";
 
 export const ContactShow = (props: ShowBaseProps = {}) => {
   const isMobile = useIsMobile();
@@ -327,6 +328,7 @@ const ContactShowContent = () => {
                 <TabsTrigger value="notes">
                   {translate("resources.notes.name", { smart_count: 2 })}
                 </TabsTrigger>
+                <TabsTrigger value="documents">Documentos</TabsTrigger>
                 <TabsTrigger value="history">Historial</TabsTrigger>
               </TabsList>
               <TabsContent value="notes">
@@ -347,6 +349,9 @@ const ContactShowContent = () => {
                 >
                   <NotesIterator reference="contacts" showStatus />
                 </InfiniteListBase>
+              </TabsContent>
+              <TabsContent value="documents">
+                <ContactChecklistPanel contactId={record.id} />
               </TabsContent>
               <TabsContent value="history">
                 <AuditHistoryPanel entityType="contacts" entityId={record.id} />

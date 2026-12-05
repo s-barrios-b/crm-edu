@@ -38,7 +38,8 @@ async function cleanupOrphanedNoteAttachments(
       const { rows: refs } = await db.query<{ ref_count: number }>(
         `SELECT (
            (SELECT count(*) FROM public.contact_notes cn, unnest(cn.attachments) a WHERE a->>'path' = $1) +
-           (SELECT count(*) FROM public.deal_notes dn, unnest(dn.attachments) a WHERE a->>'path' = $1)
+           (SELECT count(*) FROM public.deal_notes dn, unnest(dn.attachments) a WHERE a->>'path' = $1) +
+           (SELECT count(*) FROM public.applicant_checklist ac WHERE ac.attachment_key = $1)
          )::int AS ref_count`,
         [key],
       );

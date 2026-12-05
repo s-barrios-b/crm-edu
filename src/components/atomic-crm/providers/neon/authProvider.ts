@@ -230,7 +230,9 @@ export const getAuthProvider = (): AuthProvider => {
         path === "/forgot-password" ||
         hash.includes("#/forgot-password") ||
         path === "/sign-up" ||
-        hash.includes("#/sign-up")
+        hash.includes("#/sign-up") ||
+        path === "/interesado" ||
+        hash.includes("#/interesado")
       ) {
         return;
       }

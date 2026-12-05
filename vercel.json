@@ -13,6 +13,12 @@
       ]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/cron/sla-alerts",
+      "schedule": "0 13 * * 1-5"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

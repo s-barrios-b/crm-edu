@@ -37,3 +37,32 @@ export function interpolateEmailTemplate(
     return match;
   });
 }
+
+export function buildEmailTableHtml(
+  rows: number,
+  cols: number,
+  includeHeader = true,
+): string {
+  const safeRows = Math.max(1, Math.min(10, Math.floor(rows)));
+  const safeCols = Math.max(1, Math.min(8, Math.floor(cols)));
+
+  const headerHtml = includeHeader
+    ? `<thead><tr style="background-color:#f3f4f6;">${Array.from(
+        { length: safeCols },
+        (_, c) =>
+          `<th style="border:1px solid #d1d5db;padding:8px;text-align:left;">Columna ${c + 1}</th>`,
+      ).join("")}</tr></thead>`
+    : "";
+
+  const bodyRowCount = includeHeader ? Math.max(1, safeRows - 1) : safeRows;
+  const bodyHtml = `<tbody>${Array.from(
+    { length: bodyRowCount },
+    () =>
+      `<tr>${Array.from(
+        { length: safeCols },
+        () => `<td style="border:1px solid #d1d5db;padding:8px;">&nbsp;</td>`,
+      ).join("")}</tr>`,
+  ).join("")}</tbody>`;
+
+  return `<table style="width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;">${headerHtml}${bodyHtml}</table><p><br/></p>`;
+}

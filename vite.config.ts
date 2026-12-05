@@ -59,6 +59,35 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         keepNames: true,
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-charts",
+              test: /node_modules[\\/](@nivo|d3-|@react-spring)/,
+              priority: 30,
+            },
+            {
+              name: "vendor-dnd",
+              test: /node_modules[\\/]@hello-pangea/,
+              priority: 25,
+            },
+            {
+              name: "vendor-docs",
+              test: /node_modules[\\/](papaparse|jsonexport|marked|dompurify|faker)/,
+              priority: 22,
+            },
+            {
+              name: "vendor-react",
+              test: /node_modules[\\/](react|react-dom|react-router|@tanstack)/,
+              priority: 20,
+            },
+            {
+              name: "vendor-admin",
+              test: /node_modules[\\/](ra-core|ra-i18n|ra-language|ra-supabase|react-hook-form|@base-ui|lucide-react)/,
+              priority: 15,
+            },
+          ],
+        },
       },
     },
     sourcemap: true,

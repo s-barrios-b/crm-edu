@@ -1,10 +1,15 @@
+import { ResponsiveBar } from "@nivo/bar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
+  Bookmark,
+  BookmarkPlus,
   Download,
   FileText,
+  Link2,
   Loader2,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
@@ -20,6 +25,22 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CustomFieldDefinition } from "../misc/CustomFieldsInputs";
 import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
+
+interface SavedViewRow {
+  id: number;
+  name: string;
+  entity_type: string;
+  filters_json: {
+    from?: string;
+    to?: string;
+    salesId?: string;
+    stage?: string;
+    fieldKey?: string;
+    fieldValue?: string;
+  };
+  created_by: number | null;
+  is_shared: boolean;
+}
 
 interface SummaryReportResponse {
   totals: {
@@ -66,6 +87,8 @@ function escapeCsvCell(value: unknown): string {
 }
 
 export const ConsolidatedReportsPage = () => {
+  const notify = useNotify();
+  const queryClient = useQueryClient();
   const { dealStages, currency } = useConfigurationContext();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -73,6 +96,119 @@ export const ConsolidatedReportsPage = () => {
   const [stage, setStage] = useState("");
   const [fieldKey, setFieldKey] = useState("");
   const [fieldValue, setFieldValue] = useState("");
+  const [selectedViewId, setSelectedViewId] = useState("");
+  const [savingViewOpen, setSavingViewOpen] = useState(false);
+  const [newViewName, setNewViewName] = useState("");
+  const [newViewShared, setNewViewShared] = useState(false);
+
+  const { data: savedViews = [] } = useQuery({
+    queryKey: ["saved-views", "reports"],
+    queryFn: async () => {
+      const res = await fetch("/api/saved-views?entityType=reports", {
+        credentials: "include",
+      });
+      if (!res.ok) return [] as SavedViewRow[];
+      const body = (await res.json()) as { data?: SavedViewRow[] };
+      return body.data ?? [];
+    },
+  });
+
+  const saveViewMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/saved-views", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newViewName.trim(),
+          entity_type: "reports",
+          filters_json: { from, to, salesId, stage, fieldKey, fieldValue },
+          is_shared: newViewShared,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: SavedViewRow;
+        message?: string;
+      };
+      if (!res.ok) {
+        throw new Error(body.message || "No se pudo guardar la vista.");
+      }
+      return body.data;
+    },
+    onSuccess: async (created) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["saved-views", "reports"],
+      });
+      if (created?.id) setSelectedViewId(String(created.id));
+      setNewViewName("");
+      setNewViewShared(false);
+      setSavingViewOpen(false);
+      notify("Vista guardada correctamente.", { type: "success" });
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : "Error al guardar vista.", {
+        type: "error",
+      });
+    },
+  });
+
+  const deleteViewMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/saved-views/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string };
+      if (!res.ok) {
+        throw new Error(body.message || "No se pudo eliminar la vista.");
+      }
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["saved-views", "reports"],
+      });
+      setSelectedViewId("");
+      notify("Vista eliminada.", { type: "success" });
+    },
+    onError: (err) => {
+      notify(err instanceof Error ? err.message : "Error al eliminar vista.", {
+        type: "error",
+      });
+    },
+  });
+
+  const handleApplySavedView = (viewId: string) => {
+    setSelectedViewId(viewId);
+    const view = savedViews.find((v) => String(v.id) === viewId);
+    if (!view) return;
+    const f = view.filters_json ?? {};
+    setFrom(f.from ?? "");
+    setTo(f.to ?? "");
+    setSalesId(f.salesId ?? "");
+    setStage(f.stage ?? "");
+    setFieldKey(f.fieldKey ?? "");
+    setFieldValue(f.fieldValue ?? "");
+  };
+
+  const handleClearFilters = () => {
+    setFrom("");
+    setTo("");
+    setSalesId("");
+    setStage("");
+    setFieldKey("");
+    setFieldValue("");
+    setSelectedViewId("");
+  };
+
+  const handleCopyPublicLeadUrl = async () => {
+    const url = `${window.location.origin}/#/interesado`;
+    try {
+      await navigator.clipboard.writeText(url);
+      notify(`Enlace copiado: ${url}`, { type: "success" });
+    } catch {
+      notify(`Formulario Web-to-Lead: ${url}`, { type: "info" });
+    }
+  };
 
   const queryParams = useMemo(() => {
     const sp = new URLSearchParams();
@@ -170,6 +306,45 @@ export const ConsolidatedReportsPage = () => {
     URL.revokeObjectURL(url);
   };
 
+  const funnelChartData = useMemo(() => {
+    if (!data) return [];
+    const byStageMap = new Map(data.byStage.map((r) => [r.stage, r]));
+    const orderedStages = dealStages.filter(
+      (s) => s.value !== "perdido" || (byStageMap.get(s.value)?.count ?? 0) > 0,
+    );
+    let prevCount: number | null = null;
+    return orderedStages.map((st) => {
+      const row = byStageMap.get(st.value);
+      const count = row?.count ?? 0;
+      const totalAmount = row?.total_amount ?? 0;
+      const stepConversion =
+        prevCount !== null && prevCount > 0
+          ? Math.round((count / prevCount) * 100)
+          : 100;
+      if (st.value !== "perdido") {
+        prevCount = count;
+      }
+      return {
+        stage: st.label,
+        stageKey: st.value,
+        Postulaciones: count,
+        totalAmount,
+        stepConversion,
+      };
+    });
+  }, [data, dealStages]);
+
+  const salesChartData = useMemo(() => {
+    if (!data) return [];
+    return data.bySales.slice(0, 10).map((row) => ({
+      gestor: row.sales_name.split(" ").slice(0, 2).join(" "),
+      fullName: row.sales_name,
+      Contactos: row.contacts_count,
+      Postulaciones: row.deals_count,
+      Matriculados: row.matriculados_count,
+    }));
+  }, [data]);
+
   return (
     <div className="max-w-6xl mx-auto mt-6 space-y-6 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -179,10 +354,20 @@ export const ConsolidatedReportsPage = () => {
             Consolidado de Métricas — Posgrados
           </h1>
         </div>
-        <Button onClick={handleExportCsv} disabled={!data}>
-          <Download className="h-4 w-4 mr-1.5" />
-          Exportar CSV
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleCopyPublicLeadUrl}
+          >
+            <Link2 className="h-4 w-4 mr-1.5" />
+            Enlace Web-to-Lead
+          </Button>
+          <Button onClick={handleExportCsv} disabled={!data}>
+            <Download className="h-4 w-4 mr-1.5" />
+            Exportar CSV
+          </Button>
+        </div>
       </div>
 
       <Tabs defaultValue="summary">
@@ -202,7 +387,102 @@ export const ConsolidatedReportsPage = () => {
 
         <TabsContent value="summary" className="space-y-6 mt-4">
           <Card>
-            <CardContent className="pt-6">
+            <CardContent className="pt-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Bookmark className="h-4 w-4 text-muted-foreground" />
+                  <select
+                    aria-label="Vistas guardadas"
+                    className="h-8 rounded-md border bg-background px-2 text-xs min-w-[200px]"
+                    value={selectedViewId}
+                    onChange={(e) => handleApplySavedView(e.target.value)}
+                  >
+                    <option value="">
+                      Vistas guardadas ({savedViews.length})
+                    </option>
+                    {savedViews.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} {v.is_shared ? "(Compartida)" : "(Personal)"}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedViewId ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 px-2 text-destructive"
+                      title="Eliminar vista seleccionada"
+                      disabled={deleteViewMutation.isPending}
+                      onClick={() =>
+                        deleteViewMutation.mutate(Number(selectedViewId))
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs"
+                    onClick={() => setSavingViewOpen((v) => !v)}
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5 mr-1" />
+                    Guardar vista actual
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs"
+                    onClick={handleClearFilters}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                    Limpiar filtros
+                  </Button>
+                </div>
+              </div>
+
+              {savingViewOpen ? (
+                <form
+                  className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 p-2.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (newViewName.trim()) saveViewMutation.mutate();
+                  }}
+                >
+                  <Input
+                    placeholder="Nombre de la vista (ej.: Maestrías 2026-2)"
+                    value={newViewName}
+                    onChange={(e) => setNewViewName(e.target.value)}
+                    className="h-8 text-xs max-w-xs"
+                    required
+                  />
+                  <label className="flex items-center gap-1.5 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newViewShared}
+                      onChange={(e) => setNewViewShared(e.target.checked)}
+                    />
+                    Compartir (Admin)
+                  </label>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="h-8 text-xs"
+                    disabled={saveViewMutation.isPending}
+                  >
+                    {saveViewMutation.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+                    ) : null}
+                    Guardar
+                  </Button>
+                </form>
+              ) : null}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                 <div>
                   <Label className="text-xs">Desde</Label>
@@ -313,6 +593,122 @@ export const ConsolidatedReportsPage = () => {
                     maximumFractionDigits: 0,
                   })}
                 />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      Gráfica de embudo por etapa
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {funnelChartData.every((d) => d.Postulaciones === 0) ? (
+                      <p className="text-sm text-muted-foreground py-8 text-center">
+                        Sin postulaciones en el filtro actual para graficar.
+                      </p>
+                    ) : (
+                      <div className="h-[280px]">
+                        <ResponsiveBar
+                          data={funnelChartData}
+                          keys={["Postulaciones"]}
+                          indexBy="stage"
+                          margin={{ top: 16, right: 16, bottom: 72, left: 42 }}
+                          padding={0.35}
+                          colors={["#A3161A"]}
+                          borderRadius={4}
+                          axisBottom={{
+                            tickSize: 0,
+                            tickPadding: 8,
+                            tickRotation: -28,
+                          }}
+                          axisLeft={{
+                            tickSize: 0,
+                            tickPadding: 6,
+                          }}
+                          labelSkipHeight={16}
+                          labelTextColor="#ffffff"
+                          tooltip={({ data: row }) => (
+                            <div className="rounded-md bg-popover px-3 py-2 text-xs shadow-md border text-popover-foreground space-y-0.5">
+                              <p className="font-semibold">{row.stage}</p>
+                              <p>Postulaciones: {row.Postulaciones}</p>
+                              <p>
+                                Conversión vs etapa anterior:{" "}
+                                {row.stepConversion}%
+                              </p>
+                              <p>
+                                Presupuesto:{" "}
+                                {Number(row.totalAmount).toLocaleString(
+                                  "es-CO",
+                                  {
+                                    style: "currency",
+                                    currency,
+                                    maximumFractionDigits: 0,
+                                  },
+                                )}
+                              </p>
+                            </div>
+                          )}
+                        />
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      Comparativa por gestor (Contactos vs. Matriculados)
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {salesChartData.length === 0 ? (
+                      <p className="text-sm text-muted-foreground py-8 text-center">
+                        Sin datos de gestores en el filtro actual.
+                      </p>
+                    ) : (
+                      <div className="h-[280px]">
+                        <ResponsiveBar
+                          data={salesChartData}
+                          keys={["Contactos", "Postulaciones", "Matriculados"]}
+                          indexBy="gestor"
+                          groupMode="grouped"
+                          margin={{ top: 16, right: 16, bottom: 72, left: 42 }}
+                          padding={0.28}
+                          colors={["#2563eb", "#C9A227", "#078930"]}
+                          borderRadius={3}
+                          axisBottom={{
+                            tickSize: 0,
+                            tickPadding: 8,
+                            tickRotation: -25,
+                          }}
+                          axisLeft={{
+                            tickSize: 0,
+                            tickPadding: 6,
+                          }}
+                          enableLabel={false}
+                          legends={[
+                            {
+                              dataFrom: "keys",
+                              anchor: "top",
+                              direction: "row",
+                              translateY: -16,
+                              itemWidth: 96,
+                              itemHeight: 16,
+                              symbolSize: 10,
+                            },
+                          ]}
+                          tooltip={({ id, value, data: row }) => (
+                            <div className="rounded-md bg-popover px-3 py-1.5 text-xs shadow-md border text-popover-foreground">
+                              <strong>{row.fullName}</strong> — {String(id)}:{" "}
+                              {value}
+                            </div>
+                          )}
+                        />
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -1,17 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useNotify } from "ra-core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { RichEmailEditor } from "../contacts/RichEmailEditor";
+import { sanitizeEmailHtml } from "../contacts/sanitizeEmailHtml";
+import { findDealLabel } from "../deals/dealUtils";
+import { useConfigurationContext } from "../root/ConfigurationContext";
 
-interface EmailTemplateRow {
+export interface EmailTemplateRow {
   id: number;
   name: string;
+  stage: string | null;
   subject: string;
   body_html: string;
   created_by: number | null;
@@ -22,12 +26,15 @@ interface EmailTemplateRow {
 export const EmailTemplatesManager = () => {
   const notify = useNotify();
   const queryClient = useQueryClient();
+  const { dealStages } = useConfigurationContext();
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState("");
+  const [stage, setStage] = useState("");
   const [subject, setSubject] = useState("");
   const [bodyHtml, setBodyHtml] = useState("");
   const [isShared, setIsShared] = useState(true);
+  const [stageFilter, setStageFilter] = useState("all");
 
   const { data: templates = [], isPending } = useQuery({
     queryKey: ["email-templates"],
@@ -41,9 +48,16 @@ export const EmailTemplatesManager = () => {
     },
   });
 
+  const filteredTemplates = useMemo(() => {
+    if (stageFilter === "all") return templates;
+    if (stageFilter === "general") return templates.filter((t) => !t.stage);
+    return templates.filter((t) => t.stage === stageFilter);
+  }, [templates, stageFilter]);
+
   const resetForm = () => {
     setEditingId(null);
     setName("");
+    setStage("");
     setSubject("");
     setBodyHtml("");
     setIsShared(true);
@@ -51,6 +65,12 @@ export const EmailTemplatesManager = () => {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      const cleanedHtml = sanitizeEmailHtml(bodyHtml).trim();
+      if (!name.trim() || !subject.trim() || !cleanedHtml) {
+        throw new Error(
+          "Nombre, asunto y contenido de la plantilla son obligatorios.",
+        );
+      }
       const url =
         editingId !== null
           ? `/api/email-templates/${editingId}`
@@ -62,8 +82,9 @@ export const EmailTemplatesManager = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
+          stage: stage || null,
           subject: subject.trim(),
-          body_html: bodyHtml.trim(),
+          body_html: cleanedHtml,
           is_shared: isShared,
         }),
       });
@@ -115,6 +136,7 @@ export const EmailTemplatesManager = () => {
   const startEdit = (tpl: EmailTemplateRow) => {
     setEditingId(tpl.id);
     setName(tpl.name);
+    setStage(tpl.stage ?? "");
     setSubject(tpl.subject);
     setBodyHtml(tpl.body_html);
     setIsShared(tpl.is_shared);
@@ -126,8 +148,8 @@ export const EmailTemplatesManager = () => {
         <CardHeader>
           <CardTitle className="text-base">
             {editingId !== null
-              ? "Editar plantilla de correo / WhatsApp"
-              : "Nueva plantilla de correo / WhatsApp"}
+              ? "Editar plantilla de correo"
+              : "Nueva plantilla de correo"}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -138,7 +160,7 @@ export const EmailTemplatesManager = () => {
               saveMutation.mutate();
             }}
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <Label>Nombre de la plantilla</Label>
                 <Input
@@ -147,6 +169,21 @@ export const EmailTemplatesManager = () => {
                   onChange={(e) => setName(e.target.value)}
                   required
                 />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Etapa del embudo</Label>
+                <select
+                  className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                  value={stage}
+                  onChange={(e) => setStage(e.target.value)}
+                >
+                  <option value="">General (todas las etapas)</option>
+                  {dealStages.map((st) => (
+                    <option key={st.value} value={st.value}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="space-y-1.5">
                 <Label>Asunto</Label>
@@ -160,20 +197,16 @@ export const EmailTemplatesManager = () => {
             </div>
             <div className="space-y-1.5">
               <Label>
-                Contenido (soporta{" "}
-                <code className="text-xs">{"{{first_name}}"}</code>,{" "}
-                <code className="text-xs">{"{{company}}"}</code>,{" "}
-                <code className="text-xs">
-                  {"{{custom.programa_posgrado}}"}
-                </code>
-                , <code className="text-xs">{"{{custom.cohorte}}"}</code>)
+                Contenido del correo (admite formato enriquecido, tablas y
+                variables dinámicas)
               </Label>
-              <Textarea
-                rows={4}
-                placeholder="<p>Hola {{first_name}}, ...</p>"
+              <RichEmailEditor
                 value={bodyHtml}
-                onChange={(e) => setBodyHtml(e.target.value)}
-                required
+                onChange={setBodyHtml}
+                showVariables
+                allowHtmlToggle
+                minHeightClass="min-h-[180px] max-h-[340px]"
+                placeholder="Escribe el contenido del correo o inserta una tabla desde la barra superior..."
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -209,57 +242,85 @@ export const EmailTemplatesManager = () => {
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Plantillas disponibles</CardTitle>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <CardTitle className="text-base">
+            Plantillas disponibles ({filteredTemplates.length})
+          </CardTitle>
+          <div className="flex items-center gap-2">
+            <Label className="text-xs text-muted-foreground whitespace-nowrap">
+              Filtrar por etapa:
+            </Label>
+            <select
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value)}
+            >
+              <option value="all">Todas las etapas</option>
+              {dealStages.map((st) => (
+                <option key={st.value} value={st.value}>
+                  {st.label}
+                </option>
+              ))}
+              <option value="general">Sin etapa (General)</option>
+            </select>
+          </div>
         </CardHeader>
         <CardContent>
           {isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />
-          ) : templates.length === 0 ? (
+          ) : filteredTemplates.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No hay plantillas configuradas.
+              No hay plantillas configuradas para esta etapa.
             </p>
           ) : (
             <div className="divide-y">
-              {templates.map((tpl) => (
-                <div
-                  key={tpl.id}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-sm">{tpl.name}</span>
-                      <Badge
-                        variant={tpl.is_shared ? "secondary" : "outline"}
-                        className="text-xs"
-                      >
-                        {tpl.is_shared ? "Compartida" : "Personal"}
-                      </Badge>
+              {filteredTemplates.map((tpl) => {
+                const stageLabel = tpl.stage
+                  ? (findDealLabel(dealStages, tpl.stage) ?? tpl.stage)
+                  : "General";
+                return (
+                  <div
+                    key={tpl.id}
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-medium text-sm">{tpl.name}</span>
+                        <Badge variant="default" className="text-xs">
+                          {stageLabel}
+                        </Badge>
+                        <Badge
+                          variant={tpl.is_shared ? "secondary" : "outline"}
+                          className="text-xs"
+                        >
+                          {tpl.is_shared ? "Compartida" : "Personal"}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate">
+                        Asunto: {tpl.subject}
+                      </p>
                     </div>
-                    <p className="text-xs text-muted-foreground truncate">
-                      Asunto: {tpl.subject}
-                    </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => startEdit(tpl)}
+                      >
+                        <Pencil className="h-3.5 w-3.5 mr-1" />
+                        Editar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={deleteMutation.isPending}
+                        onClick={() => deleteMutation.mutate(tpl.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => startEdit(tpl)}
-                    >
-                      <Pencil className="h-3.5 w-3.5 mr-1" />
-                      Editar
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={deleteMutation.isPending}
-                      onClick={() => deleteMutation.mutate(tpl.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>

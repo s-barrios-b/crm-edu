@@ -1,21 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import DOMPurify from "dompurify";
 import { useNotify, type Identifier } from "ra-core";
-import {
-  Bold,
-  FileText,
-  Italic,
-  Link as LinkIcon,
-  List,
-  Loader2,
-  Paperclip,
-  Save,
-  Trash2,
-  Underline,
-} from "lucide-react";
+import { FileText, Loader2, Paperclip, Save, Trash2 } from "lucide-react";
 import type { Contact } from "../types";
+import { findDealLabel } from "../deals/dealUtils";
+import { useConfigurationContext } from "../root/ConfigurationContext";
 import { interpolateEmailTemplate } from "./emailTemplateUtils";
+import { RichEmailEditor } from "./RichEmailEditor";
+import { sanitizeEmailHtml } from "./sanitizeEmailHtml";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -60,9 +53,22 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+function extractPlainTextFromHtml(html: string): string {
+  if (typeof document !== "undefined") {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    return (tmp.innerText || tmp.textContent || "").trim();
+  }
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 interface EmailTemplateItem {
   id: number;
   name: string;
+  stage?: string | null;
   subject: string;
   body_html: string;
   is_shared: boolean;
@@ -85,6 +91,7 @@ export const ContactEmailDialog = ({
 }: ContactEmailDialogProps) => {
   const notify = useNotify();
   const queryClient = useQueryClient();
+  const { dealStages } = useConfigurationContext();
 
   const [emailTo, setEmailTo] = useState(defaultEmail);
   const [emailSubject, setEmailSubject] = useState("");
@@ -116,25 +123,10 @@ export const ContactEmailDialog = ({
   });
   const [attachments, setAttachments] = useState<EmailAttachmentItem[]>([]);
   const [sendingEmail, setSendingEmail] = useState(false);
-  const editorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setEmailTo(defaultEmail);
   }, [defaultEmail]);
-
-  const applyFormat = (command: string, value?: string) => {
-    if (!editorRef.current) return;
-    editorRef.current.focus();
-    document.execCommand(command, false, value);
-    setEmailMessage(editorRef.current.innerHTML);
-  };
-
-  const handleInsertLink = () => {
-    const url = window.prompt("Ingresa la URL del enlace (https://...):");
-    if (url && url.trim()) {
-      applyFormat("createLink", url.trim());
-    }
-  };
 
   const handleSignatureChange = (value: string) => {
     setEmailSignature(value);
@@ -188,11 +180,8 @@ export const ContactEmailDialog = ({
 
   const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    const rawHtml = editorRef.current?.innerHTML ?? emailMessage;
-    const sanitizedHtml = DOMPurify.sanitize(rawHtml).trim();
-    const plainText = (
-      editorRef.current?.innerText ?? rawHtml.replace(/<[^>]+>/g, " ")
-    ).trim();
+    const sanitizedHtml = sanitizeEmailHtml(emailMessage).trim();
+    const plainText = extractPlainTextFromHtml(sanitizedHtml);
 
     if (!emailTo.trim() || !emailSubject.trim() || !plainText) {
       notify("Completa destinatario, asunto y mensaje.", { type: "warning" });
@@ -235,10 +224,8 @@ export const ContactEmailDialog = ({
       onOpenChange(false);
       setEmailSubject("");
       setEmailMessage("");
+      setSelectedTemplateId("");
       setAttachments([]);
-      if (editorRef.current) {
-        editorRef.current.innerHTML = "";
-      }
       await queryClient.invalidateQueries({ queryKey: ["contact_notes"] });
     } catch (error) {
       notify(
@@ -255,19 +242,16 @@ export const ContactEmailDialog = ({
     const tpl = templates.find((t) => String(t.id) === templateId);
     if (!tpl) return;
     const resolvedSubject = interpolateEmailTemplate(tpl.subject, contact);
-    const resolvedHtml = DOMPurify.sanitize(
+    const resolvedHtml = sanitizeEmailHtml(
       interpolateEmailTemplate(tpl.body_html, contact),
     );
     setEmailSubject(resolvedSubject);
     setEmailMessage(resolvedHtml);
-    if (editorRef.current) {
-      editorRef.current.innerHTML = resolvedHtml;
-    }
   };
 
   const handleSaveAsTemplate = async () => {
-    const currentHtml = editorRef.current?.innerHTML || emailMessage;
-    if (!emailSubject.trim() || !currentHtml.trim()) {
+    const cleanedHtml = sanitizeEmailHtml(emailMessage).trim();
+    if (!emailSubject.trim() || !extractPlainTextFromHtml(cleanedHtml)) {
       notify("Escribe un asunto y un mensaje antes de guardar la plantilla.", {
         type: "warning",
       });
@@ -275,6 +259,10 @@ export const ContactEmailDialog = ({
     }
     const name = window.prompt("Nombre para la plantilla:");
     if (!name?.trim()) return;
+
+    const currentTpl = templates.find(
+      (t) => String(t.id) === selectedTemplateId,
+    );
     setSavingTemplate(true);
     try {
       const res = await fetch("/api/email-templates", {
@@ -283,8 +271,9 @@ export const ContactEmailDialog = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
+          stage: currentTpl?.stage ?? null,
           subject: emailSubject.trim(),
-          body_html: DOMPurify.sanitize(currentHtml),
+          body_html: cleanedHtml,
           is_shared: true,
         }),
       });
@@ -308,7 +297,7 @@ export const ContactEmailDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Enviar correo al contacto</DialogTitle>
           <DialogDescription>
@@ -324,7 +313,7 @@ export const ContactEmailDialog = ({
                 className="flex items-center gap-1.5"
               >
                 <FileText className="h-3.5 w-3.5" />
-                Plantilla rápida
+                Plantilla por etapa
               </Label>
               <Button
                 type="button"
@@ -344,97 +333,50 @@ export const ContactEmailDialog = ({
               onChange={(e) => handleSelectTemplate(e.target.value)}
             >
               <option value="">Seleccionar plantilla (opcional)...</option>
-              {templates.map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {tpl.name} {tpl.is_shared ? "(Compartida)" : "(Personal)"}
-                </option>
-              ))}
+              {templates.map((tpl) => {
+                const stagePrefix = tpl.stage
+                  ? `[${findDealLabel(dealStages, tpl.stage) ?? tpl.stage}] `
+                  : "[General] ";
+                return (
+                  <option key={tpl.id} value={tpl.id}>
+                    {stagePrefix}
+                    {tpl.name} {tpl.is_shared ? "(Compartida)" : "(Personal)"}
+                  </option>
+                );
+              })}
             </select>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="email_to">Para</Label>
-            <Input
-              id="email_to"
-              type="email"
-              value={emailTo}
-              onChange={(e) => setEmailTo(e.target.value)}
-              placeholder="contacto@ejemplo.com"
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="email_subject">Asunto</Label>
-            <Input
-              id="email_subject"
-              value={emailSubject}
-              onChange={(e) => setEmailSubject(e.target.value)}
-              placeholder="Seguimiento de solicitud"
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Mensaje</Label>
-            <div className="rounded-md border border-input bg-background">
-              <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-1.5 bg-muted/40">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0"
-                  title="Negrita"
-                  onClick={() => applyFormat("bold")}
-                >
-                  <Bold className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0"
-                  title="Cursiva"
-                  onClick={() => applyFormat("italic")}
-                >
-                  <Italic className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0"
-                  title="Subrayado"
-                  onClick={() => applyFormat("underline")}
-                >
-                  <Underline className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0"
-                  title="Lista con viñetas"
-                  onClick={() => applyFormat("insertUnorderedList")}
-                >
-                  <List className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0"
-                  title="Insertar enlace"
-                  onClick={handleInsertLink}
-                >
-                  <LinkIcon className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-              <div
-                ref={editorRef}
-                contentEditable
-                suppressContentEditableWarning
-                onInput={(e) => setEmailMessage(e.currentTarget.innerHTML)}
-                className="min-h-[130px] max-h-[240px] overflow-y-auto px-3 py-2 text-sm focus:outline-none [&_ul]:list-disc [&_ul]:pl-5 [&_a]:underline [&_a]:text-primary"
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="email_to">Para</Label>
+              <Input
+                id="email_to"
+                type="email"
+                value={emailTo}
+                onChange={(e) => setEmailTo(e.target.value)}
+                placeholder="contacto@ejemplo.com"
+                required
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="email_subject">Asunto</Label>
+              <Input
+                id="email_subject"
+                value={emailSubject}
+                onChange={(e) => setEmailSubject(e.target.value)}
+                placeholder="Seguimiento de solicitud"
+                required
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Mensaje (admite formato enriquecido y tablas)</Label>
+            <RichEmailEditor
+              value={emailMessage}
+              onChange={setEmailMessage}
+              minHeightClass="min-h-[160px] max-h-[280px]"
+              placeholder="Redacta tu mensaje o inserta una tabla desde la barra superior..."
+            />
           </div>
 
           <div className="space-y-2 rounded-md border border-border p-2.5">

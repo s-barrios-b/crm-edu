@@ -5,7 +5,7 @@ import type {
   LayoutComponent,
 } from "ra-core";
 import { CustomRoutes, localStorageStore, Resource } from "ra-core";
-import { useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { Route } from "react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -23,18 +23,60 @@ import { Layout } from "../layout/Layout";
 import { MobileLayout } from "../layout/MobileLayout";
 import { SignupPage } from "../login/SignupPage";
 import { ConfirmationRequired } from "../login/ConfirmationRequired";
-import { ImportPage } from "../misc/ImportPage";
-import { ChangelogPage } from "../misc/ChangelogPage";
 import {
   getAuthProvider as defaultAuthProviderBuilder,
   getDataProvider as defaultDataProviderBuilder,
 } from "../providers/neon";
 import sales from "../sales";
 import { SettingsPageMobile } from "../settings/SettingsPageMobile";
-import { ProfilePage } from "../settings/ProfilePage";
-import { SettingsPage } from "../settings/SettingsPage";
-import { DeletionRequestsPage } from "../settings/DeletionRequestsPage";
-import { ConsolidatedReportsPage } from "../reports/ConsolidatedReportsPage";
+
+const ConsolidatedReportsPage = lazy(() =>
+  import("../reports/ConsolidatedReportsPage").then((m) => ({
+    default: m.ConsolidatedReportsPage,
+  })),
+);
+const SettingsPage = lazy(() =>
+  import("../settings/SettingsPage").then((m) => ({
+    default: m.SettingsPage,
+  })),
+);
+const DeletionRequestsPage = lazy(() =>
+  import("../settings/DeletionRequestsPage").then((m) => ({
+    default: m.DeletionRequestsPage,
+  })),
+);
+const ProfilePage = lazy(() =>
+  import("../settings/ProfilePage").then((m) => ({
+    default: m.ProfilePage,
+  })),
+);
+const ImportPage = lazy(() =>
+  import("../misc/ImportPage").then((m) => ({
+    default: m.ImportPage,
+  })),
+);
+const ChangelogPage = lazy(() =>
+  import("../misc/ChangelogPage").then((m) => ({
+    default: m.ChangelogPage,
+  })),
+);
+const PublicLeadFormPage = lazy(() =>
+  import("../login/PublicLeadFormPage").then((m) => ({
+    default: m.PublicLeadFormPage,
+  })),
+);
+
+const LazyRoute = ({ children }: { children: ReactNode }) => (
+  <Suspense
+    fallback={
+      <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
+        Cargando...
+      </div>
+    }
+  >
+    {children}
+  </Suspense>
+);
 import {
   CONFIGURATION_STORE_KEY,
   type ConfigurationContextValue,
@@ -272,21 +314,65 @@ const DesktopAdmin = (
           path={ForgotPasswordPage.path}
           element={<ForgotPasswordPage />}
         />
+        <Route
+          path="interesado"
+          element={
+            <LazyRoute>
+              <PublicLeadFormPage />
+            </LazyRoute>
+          }
+        />
       </CustomRoutes>
 
       <CustomRoutes>
-        <Route path={ProfilePage.path} element={<ProfilePage />} />
-        <Route path={SettingsPage.path} element={<SettingsPage />} />
         <Route
-          path={DeletionRequestsPage.path}
-          element={<DeletionRequestsPage />}
+          path="/profile"
+          element={
+            <LazyRoute>
+              <ProfilePage />
+            </LazyRoute>
+          }
         />
         <Route
-          path={ConsolidatedReportsPage.path}
-          element={<ConsolidatedReportsPage />}
+          path="/settings"
+          element={
+            <LazyRoute>
+              <SettingsPage />
+            </LazyRoute>
+          }
         />
-        <Route path={ImportPage.path} element={<ImportPage />} />
-        <Route path={ChangelogPage.path} element={<ChangelogPage />} />
+        <Route
+          path="/deletion-requests"
+          element={
+            <LazyRoute>
+              <DeletionRequestsPage />
+            </LazyRoute>
+          }
+        />
+        <Route
+          path="/reports"
+          element={
+            <LazyRoute>
+              <ConsolidatedReportsPage />
+            </LazyRoute>
+          }
+        />
+        <Route
+          path="/import"
+          element={
+            <LazyRoute>
+              <ImportPage />
+            </LazyRoute>
+          }
+        />
+        <Route
+          path="/changelog"
+          element={
+            <LazyRoute>
+              <ChangelogPage />
+            </LazyRoute>
+          }
+        />
       </CustomRoutes>
       <Resource name="deals" {...deals} />
       <Resource name="contacts" {...contacts} />
@@ -366,13 +452,28 @@ const MobileAdmin = (
             path={ForgotPasswordPage.path}
             element={<ForgotPasswordPage />}
           />
+          <Route
+            path="interesado"
+            element={
+              <LazyRoute>
+                <PublicLeadFormPage />
+              </LazyRoute>
+            }
+          />
         </CustomRoutes>
         <CustomRoutes>
           <Route
             path={SettingsPageMobile.path}
             element={<SettingsPageMobile />}
           />
-          <Route path={ChangelogPage.path} element={<ChangelogPage />} />
+          <Route
+            path="/changelog"
+            element={
+              <LazyRoute>
+                <ChangelogPage />
+              </LazyRoute>
+            }
+          />
         </CustomRoutes>
         <Resource
           name="contacts"

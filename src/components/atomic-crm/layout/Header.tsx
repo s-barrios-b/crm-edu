@@ -1,5 +1,4 @@
 import { Import, Settings, ShieldAlert, User, Users } from "lucide-react";
-import { DeletionRequestsPage } from "../settings/DeletionRequestsPage";
 import { CanAccess, useTranslate, useUserMenu } from "ra-core";
 import { Link, matchPath, useLocation } from "react-router";
 import { RefreshButton } from "@/components/admin/refresh-button";
@@ -8,8 +7,6 @@ import { UserMenu } from "@/components/admin/user-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
-import { ImportPage } from "../misc/ImportPage";
-import { ConsolidatedReportsPage } from "../reports/ConsolidatedReportsPage";
 import { GlobalSearchButton } from "../search/GlobalSearchButton";
 
 const Header = () => {
@@ -75,7 +72,7 @@ const Header = () => {
                   />
                   <NavigationTab
                     label="Consolidado"
-                    to={ConsolidatedReportsPage.path}
+                    to="/reports"
                     isActive={currentPath === "/reports"}
                   />
                 </nav>
@@ -191,10 +188,7 @@ const DeletionRequestsMenuItem = () => {
     <DropdownMenuItem
       onClick={userMenuContext.onClose}
       render={
-        <Link
-          to={DeletionRequestsPage.path}
-          className="flex items-center gap-2"
-        />
+        <Link to="/deletion-requests" className="flex items-center gap-2" />
       }
     >
       <ShieldAlert />
@@ -212,7 +206,7 @@ const ImportFromJsonMenuItem = () => {
   return (
     <DropdownMenuItem
       onClick={userMenuContext.onClose}
-      render={<Link to={ImportPage.path} className="flex items-center gap-2" />}
+      render={<Link to="/import" className="flex items-center gap-2" />}
     >
       <Import />
       {translate("crm.header.import_data")}
