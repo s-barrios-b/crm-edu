@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Notification } from "@/components/admin/notification";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { markTabAuthenticated } from "../providers/neon/authProvider";
 import type { SignUpData } from "../types";
 
 export const SignupPage = () => {
@@ -113,6 +114,7 @@ export const SignupPage = () => {
         throw new Error(json.message || "No se pudo verificar el código.");
       }
 
+      markTabAuthenticated();
       await queryClient.invalidateQueries();
       notify("Cuenta verificada y creada correctamente.", { type: "success" });
       navigate("/contacts", { replace: true });

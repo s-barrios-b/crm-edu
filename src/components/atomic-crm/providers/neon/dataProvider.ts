@@ -22,7 +22,11 @@ import type { ConfigurationContextValue } from "../../root/ConfigurationContext"
 import { getCompanyAvatar } from "../commons/getCompanyAvatar";
 import { getContactAvatar } from "../commons/getContactAvatar";
 import { searchDealCategories } from "../commons/searchDealCategories";
-import { getIsInitialized, markInitializedCache } from "./authProvider";
+import {
+  getIsInitialized,
+  markInitializedCache,
+  markTabAuthenticated,
+} from "./authProvider";
 import { neonQueuedFetch } from "./requestQueue";
 
 async function apiFetch<T = any>(
@@ -283,6 +287,7 @@ const getDataProviderWithCustomMethods = () => {
         },
       );
       markInitializedCache();
+      markTabAuthenticated();
       return {
         id: result.id,
         email,

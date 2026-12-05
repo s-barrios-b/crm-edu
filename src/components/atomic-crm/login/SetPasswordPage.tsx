@@ -4,6 +4,7 @@ import { useLocation } from "react-router";
 import { Button } from "@/components/ui/button";
 import { TextInput } from "@/components/admin/text-input";
 import { Layout } from "./AuthLayout";
+import { markTabAuthenticated } from "../providers/neon/authProvider";
 
 interface SetPasswordFormData {
   password: string;
@@ -59,6 +60,7 @@ export const SetPasswordPage = () => {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.message || "Failed to update password");
       }
+      markTabAuthenticated();
       redirect("/");
     } catch (error: any) {
       notify(

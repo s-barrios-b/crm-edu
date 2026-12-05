@@ -11,7 +11,7 @@ import { isEmailConfigured, sendEmail } from "./mailer.js";
 
 const SESSION_COOKIE_NAME = "crm_edu_session";
 const OAUTH_STATE_COOKIE_NAME = "crm_edu_oauth_state";
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 12; // 12 hours server-side JWT expiry
 
 export interface SessionSale {
   id: number;
@@ -71,7 +71,7 @@ function parseCookies(req: Request): Record<string, string> {
 function buildCookieHeader(
   name: string,
   value: string,
-  maxAge: number,
+  maxAge: number | null,
   req: Request,
 ): string {
   const url = new URL(req.url);
@@ -83,8 +83,10 @@ function buildCookieHeader(
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
-    `Max-Age=${maxAge}`,
   ];
+  if (maxAge !== null) {
+    parts.push(`Max-Age=${maxAge}`);
+  }
   if (isSecure) parts.push("Secure");
   return parts.join("; ");
 }
@@ -98,12 +100,8 @@ export async function createSessionCookie(
     .setIssuedAt()
     .setExpirationTime(`${SESSION_MAX_AGE_SECONDS}s`)
     .sign(getAuthSecret());
-  return buildCookieHeader(
-    SESSION_COOKIE_NAME,
-    token,
-    SESSION_MAX_AGE_SECONDS,
-    req,
-  );
+  // Omit Max-Age so the browser treats it as a session-only cookie (not persisted across restarts)
+  return buildCookieHeader(SESSION_COOKIE_NAME, token, null, req);
 }
 
 export function clearSessionCookie(req: Request): string {
@@ -167,6 +165,18 @@ export async function handleAuthRoute(
   req: Request,
   subpath: string,
 ): Promise<Response> {
+  const isMicrosoftSsoEnabled =
+    process.env.MICROSOFT_SSO_ENABLED === "true" &&
+    Boolean(process.env.MICROSOFT_CLIENT_ID) &&
+    Boolean(process.env.MICROSOFT_CLIENT_SECRET);
+
+  if (
+    (subpath === "/microsoft" || subpath === "/microsoft/callback") &&
+    !isMicrosoftSsoEnabled
+  ) {
+    return jsonResponse({ message: "Auth endpoint not found" }, 404);
+  }
+
   const db = getDb();
 
   // GET /api/auth/me
@@ -532,19 +542,10 @@ export async function handleAuthRoute(
     return jsonResponse({ ok: true }, 200, { "Set-Cookie": cookie });
   }
 
-  // GET /api/auth/microsoft — Start Microsoft Entra ID OIDC flow
+  // GET /api/auth/microsoft — Start Microsoft Entra ID OIDC flow (disabled unless explicitly enabled)
   if (subpath === "/microsoft" && req.method === "GET") {
-    const clientId = process.env.MICROSOFT_CLIENT_ID;
+    const clientId = process.env.MICROSOFT_CLIENT_ID!;
     const tenantId = process.env.MICROSOFT_TENANT_ID || "common";
-    if (!clientId) {
-      return jsonResponse(
-        {
-          message:
-            "Microsoft SSO is not configured (missing MICROSOFT_CLIENT_ID)",
-        },
-        501,
-      );
-    }
 
     const state = randomBytes(16).toString("hex");
     const stateToken = await new SignJWT({ state })
@@ -562,6 +563,7 @@ export async function handleAuthRoute(
     authUrl.searchParams.set("response_mode", "query");
     authUrl.searchParams.set("scope", "openid profile email");
     authUrl.searchParams.set("state", state);
+    authUrl.searchParams.set("prompt", "select_account");
 
     const stateCookie = buildCookieHeader(
       OAUTH_STATE_COOKIE_NAME,

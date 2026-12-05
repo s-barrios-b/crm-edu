@@ -3,6 +3,13 @@ import { canAccess } from "../commons/canAccess";
 
 const IS_INITIALIZED_CACHE_KEY = "RaStore.auth.is_initialized";
 const CURRENT_SALE_CACHE_KEY = "RaStore.auth.current_sale";
+const TAB_AUTH_ACTIVE_KEY = "crm_edu.tab_authenticated";
+const OAUTH_PENDING_KEY = "crm_edu.oauth_pending";
+const QUERY_PERSIST_CACHE_KEY = "REACT_QUERY_OFFLINE_CACHE";
+
+let bootInitialized = false;
+let awaitingOAuthSession = false;
+let pendingLogoutPromise: Promise<unknown> | null = null;
 
 function getLocalStorage(): Storage | null {
   if (typeof window !== "undefined" && window.localStorage) {
@@ -11,14 +18,99 @@ function getLocalStorage(): Storage | null {
   return null;
 }
 
+function getSessionStorage(): Storage | null {
+  if (typeof window !== "undefined" && window.sessionStorage) {
+    return window.sessionStorage;
+  }
+  return null;
+}
+
+function getNavigationType(): string | undefined {
+  if (
+    typeof performance !== "undefined" &&
+    typeof performance.getEntriesByType === "function"
+  ) {
+    const entries = performance.getEntriesByType("navigation");
+    const first = entries?.[0] as PerformanceNavigationTiming | undefined;
+    return first?.type;
+  }
+  return undefined;
+}
+
+function isTabAuthenticated(): boolean {
+  return getSessionStorage()?.getItem(TAB_AUTH_ACTIVE_KEY) === "true";
+}
+
+function initializeTabAuthState() {
+  if (bootInitialized) return;
+  bootInitialized = true;
+
+  // Always clear legacy localStorage sale cache so sessions never persist across visits
+  getLocalStorage()?.removeItem(CURRENT_SALE_CACHE_KEY);
+
+  const session = getSessionStorage();
+  if (!session) return;
+
+  // Returning from Microsoft Entra ID OAuth callback in the same tab
+  if (session.getItem(OAUTH_PENDING_KEY) === "true") {
+    session.removeItem(OAUTH_PENDING_KEY);
+    awaitingOAuthSession = true;
+    return;
+  }
+
+  // Keep session only on an explicit page reload (F5 / chunk reload) of an already logged-in tab.
+  // Any fresh visit to the link (new tab, bookmark, address bar, external link, browser reopen)
+  // clears the tab auth state and forces a fresh login.
+  const navType = getNavigationType();
+  if (navType === "reload" && session.getItem(TAB_AUTH_ACTIVE_KEY) === "true") {
+    return;
+  }
+
+  session.removeItem(TAB_AUTH_ACTIVE_KEY);
+  session.removeItem(CURRENT_SALE_CACHE_KEY);
+  getLocalStorage()?.removeItem(QUERY_PERSIST_CACHE_KEY);
+
+  if (typeof fetch === "function") {
+    pendingLogoutPromise = fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "include",
+    })
+      .catch(() => undefined)
+      .finally(() => {
+        pendingLogoutPromise = null;
+      });
+  }
+}
+
+export function markTabAuthenticated() {
+  bootInitialized = true;
+  awaitingOAuthSession = false;
+  const session = getSessionStorage();
+  session?.removeItem(OAUTH_PENDING_KEY);
+  session?.setItem(TAB_AUTH_ACTIVE_KEY, "true");
+}
+
 export function clearAuthCache() {
-  const storage = getLocalStorage();
-  storage?.removeItem(IS_INITIALIZED_CACHE_KEY);
-  storage?.removeItem(CURRENT_SALE_CACHE_KEY);
+  awaitingOAuthSession = false;
+  const local = getLocalStorage();
+  local?.removeItem(IS_INITIALIZED_CACHE_KEY);
+  local?.removeItem(CURRENT_SALE_CACHE_KEY);
+  local?.removeItem(QUERY_PERSIST_CACHE_KEY);
+
+  const session = getSessionStorage();
+  session?.removeItem(CURRENT_SALE_CACHE_KEY);
+  session?.removeItem(TAB_AUTH_ACTIVE_KEY);
+  session?.removeItem(OAUTH_PENDING_KEY);
 }
 
 export function markInitializedCache() {
   getLocalStorage()?.setItem(IS_INITIALIZED_CACHE_KEY, "true");
+}
+
+export function _resetAuthProviderStateForTests() {
+  bootInitialized = false;
+  awaitingOAuthSession = false;
+  pendingLogoutPromise = null;
 }
 
 export async function getIsInitialized(): Promise<boolean> {
@@ -43,22 +135,35 @@ export async function getIsInitialized(): Promise<boolean> {
 }
 
 const getSale = async () => {
-  const storage = getLocalStorage();
-  const cachedValue = storage?.getItem(CURRENT_SALE_CACHE_KEY);
-  if (cachedValue != null) {
+  initializeTabAuthState();
+
+  if (!isTabAuthenticated() && !awaitingOAuthSession) {
+    return undefined;
+  }
+
+  const session = getSessionStorage();
+  const cachedValue = session?.getItem(CURRENT_SALE_CACHE_KEY);
+  if (cachedValue != null && isTabAuthenticated()) {
     return JSON.parse(cachedValue);
   }
 
   const res = await fetch("/api/auth/me", { credentials: "include" });
   if (!res.ok) {
+    awaitingOAuthSession = false;
+    session?.removeItem(TAB_AUTH_ACTIVE_KEY);
+    session?.removeItem(CURRENT_SALE_CACHE_KEY);
     return undefined;
   }
   const body = (await res.json()) as { sale?: any };
   if (!body.sale) {
+    awaitingOAuthSession = false;
+    session?.removeItem(TAB_AUTH_ACTIVE_KEY);
+    session?.removeItem(CURRENT_SALE_CACHE_KEY);
     return undefined;
   }
 
-  storage?.setItem(CURRENT_SALE_CACHE_KEY, JSON.stringify(body.sale));
+  markTabAuthenticated();
+  session?.setItem(CURRENT_SALE_CACHE_KEY, JSON.stringify(body.sale));
   return body.sale;
 };
 
@@ -69,7 +174,14 @@ export const getAuthProvider = (): AuthProvider => {
       password?: string;
       microsoft?: boolean;
     }) => {
+      if (pendingLogoutPromise) {
+        await pendingLogoutPromise;
+      }
+
       if (params?.microsoft) {
+        clearAuthCache();
+        bootInitialized = true;
+        getSessionStorage()?.setItem(OAUTH_PENDING_KEY, "true");
         window.location.href = "/api/auth/microsoft";
         return;
       }
@@ -89,6 +201,8 @@ export const getAuthProvider = (): AuthProvider => {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message || "Invalid email or password");
       }
+
+      markTabAuthenticated();
     },
 
     logout: async () => {
