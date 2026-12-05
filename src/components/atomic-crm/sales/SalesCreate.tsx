@@ -28,11 +28,10 @@ export function SalesCreate() {
       return dataProvider.salesCreate(data);
     },
     onSuccess: () => {
-      notify("resources.sales.create.success", {
-        messageArgs: {
-          _: "User created. They will soon receive an email to set their password.",
-        },
-      });
+      notify(
+        "Usuario creado correctamente. Ya puede iniciar sesión con su correo y contraseña.",
+        { type: "success" },
+      );
       redirect("/sales");
     },
     onError: (error) => {

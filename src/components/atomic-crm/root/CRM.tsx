@@ -33,6 +33,8 @@ import sales from "../sales";
 import { SettingsPageMobile } from "../settings/SettingsPageMobile";
 import { ProfilePage } from "../settings/ProfilePage";
 import { SettingsPage } from "../settings/SettingsPage";
+import { DeletionRequestsPage } from "../settings/DeletionRequestsPage";
+import { ConsolidatedReportsPage } from "../reports/ConsolidatedReportsPage";
 import {
   CONFIGURATION_STORE_KEY,
   type ConfigurationContextValue,
@@ -275,6 +277,14 @@ const DesktopAdmin = (
       <CustomRoutes>
         <Route path={ProfilePage.path} element={<ProfilePage />} />
         <Route path={SettingsPage.path} element={<SettingsPage />} />
+        <Route
+          path={DeletionRequestsPage.path}
+          element={<DeletionRequestsPage />}
+        />
+        <Route
+          path={ConsolidatedReportsPage.path}
+          element={<ConsolidatedReportsPage />}
+        />
         <Route path={ImportPage.path} element={<ImportPage />} />
         <Route path={ChangelogPage.path} element={<ChangelogPage />} />
       </CustomRoutes>

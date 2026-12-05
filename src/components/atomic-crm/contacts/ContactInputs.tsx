@@ -19,6 +19,7 @@ import { ArrayInput } from "@/components/admin/array-input";
 import { SimpleFormIterator } from "@/components/admin/simple-form-iterator";
 
 import { isLinkedinUrl } from "../misc/isLinkedInUrl";
+import { CustomFieldsInputs } from "../misc/CustomFieldsInputs";
 import { StatusSelector } from "../notes";
 import type { Sale, Contact } from "../types";
 import { Avatar } from "./Avatar";
@@ -50,6 +51,7 @@ export const ContactInputs = () => {
           <ContactMiscInputs />
         </div>
       </div>
+      <CustomFieldsInputs entityType="contact" />
     </div>
   );
 };

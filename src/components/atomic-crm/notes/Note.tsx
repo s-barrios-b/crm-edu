@@ -1,6 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { CircleX, Edit, Save, Trash2 } from "lucide-react";
 import {
   Form,
+  useCanAccess,
   useDelete,
   useGetIdentity,
   useNotify,
@@ -8,6 +10,7 @@ import {
   useTranslate,
   useUpdate,
 } from "ra-core";
+import { submitDeletionRequest } from "../misc/RequestDeletionButton";
 import { useEffect, useRef, useState } from "react";
 import type { FieldValues, SubmitHandler } from "react-hook-form";
 import { ReferenceField } from "@/components/admin/reference-field";
@@ -76,8 +79,36 @@ export const Note = ({
     },
   });
 
-  const handleDelete = () => {
-    deleteNote(resource, { id: note.id, previousData: note });
+  const queryClient = useQueryClient();
+  const { canAccess: canDelete } = useCanAccess({
+    action: "delete",
+    resource: resource ?? "contact_notes",
+  });
+
+  const handleDelete = async () => {
+    if (canDelete) {
+      deleteNote(resource, { id: note.id, previousData: note });
+      return;
+    }
+    try {
+      await submitDeletionRequest({
+        entityType: resource ?? "contact_notes",
+        entityId: note.id,
+        entityLabel: (note.text || "Nota").slice(0, 80),
+      });
+      await queryClient.invalidateQueries();
+      notify(
+        "Solicitud de eliminación enviada al administrador. La nota se ocultó de la vista.",
+        { type: "info" },
+      );
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Error al solicitar eliminación",
+        { type: "error" },
+      );
+    }
   };
 
   const handleEnterEditMode = () => {

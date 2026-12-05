@@ -1,8 +1,12 @@
+import { handleAuditRoute } from "./audit.js";
 import { getSessionSale, handleAuthRoute, jsonResponse } from "./auth.js";
 import { getDb, isTransientDbError, resetDbPool } from "./db.js";
 import { handleCalRoute, handleEmailRoute } from "./integrations.js";
 import { handleDataRoute, handleRpcRoute } from "./routes/dataRoutes.js";
+import { handleDeletionRequestsRoute } from "./routes/deletionRequestsRoutes.js";
+import { handleReportsRoute } from "./routes/reportsRoutes.js";
 import { handleStorageRoute } from "./routes/storageRoutes.js";
+import { handleTemplatesRoute } from "./routes/templatesRoutes.js";
 import { handleUsersRoute } from "./routes/usersRoutes.js";
 
 const MAX_IN_FLIGHT_REQUESTS = 20;
@@ -64,10 +68,14 @@ export async function handleApiRequest(req: Request): Promise<Response> {
       return await handleEmailRoute(req, apiPath.slice(6) || "/", currentSale);
     }
 
-    // 5. Storage (Cloudflare R2 + 9 GB cap), RPCs, Users, and CRUD Data
+    // 5. Storage (Cloudflare R2 + 9 GB cap), Deletion Requests, Reports/Custom Fields, Audit, RPCs, Users, and CRUD Data
     const routed =
       (await handleStorageRoute(req, url, apiPath, db, currentSale)) ??
-      (await handleRpcRoute(req, apiPath, db)) ??
+      (await handleDeletionRequestsRoute(req, url, apiPath, db, currentSale)) ??
+      (await handleReportsRoute(req, url, apiPath, db, currentSale)) ??
+      (await handleTemplatesRoute(req, apiPath, db, currentSale)) ??
+      (await handleAuditRoute(req, url, apiPath, db, currentSale)) ??
+      (await handleRpcRoute(req, apiPath, db, currentSale)) ??
       (await handleUsersRoute(req, url, apiPath, db, currentSale)) ??
       (await handleDataRoute(req, apiPath, db, currentSale));
 

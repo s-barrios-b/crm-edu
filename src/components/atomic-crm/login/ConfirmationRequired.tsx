@@ -9,16 +9,8 @@ export const ConfirmationRequired = () => {
   return (
     <div className="h-screen p-8">
       <div className="flex items-center gap-3">
-        <img
-          src={darkModeLogo}
-          alt={title}
-          className="[.light_&]:hidden h-7"
-        />
-        <img
-          src={lightModeLogo}
-          alt={title}
-          className="[.dark_&]:hidden h-7"
-        />
+        <img src={darkModeLogo} alt={title} className="[.light_&]:hidden h-7" />
+        <img src={lightModeLogo} alt={title} className="[.dark_&]:hidden h-7" />
         <h1 className="text-xl font-bold tracking-tight text-primary dark:text-foreground">
           {title}
         </h1>

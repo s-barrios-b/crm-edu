@@ -8,27 +8,48 @@ import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import type { Deal } from "../types";
 
-const multiplier = {
+const multiplier: Record<string, number> = {
+  interesado: 0.15,
+  contactado: 0.3,
+  entrevista: 0.5,
+  postulado: 0.7,
+  inscrito: 0.9,
   opportunity: 0.2,
   "proposal-sent": 0.5,
   "in-negociation": 0.8,
   delayed: 0.3,
 };
 
+const LOST_STAGES = new Set(["perdido", "lost"]);
+
 const threeMonthsAgo = new Date(
   new Date().setMonth(new Date().getMonth() - 6),
 ).toISOString();
 
-const DEFAULT_LOCALE = "en-US";
+const DEFAULT_LOCALE = "es-CO";
 
 export const DealsChart = memo(() => {
   const translate = useTranslate();
-  const { dealStages, currency } = useConfigurationContext();
+  const { dealStages, dealPipelineStatuses, currency } =
+    useConfigurationContext();
   const acceptedLanguages = navigator
     ? navigator.languages || [navigator.language]
     : [DEFAULT_LOCALE];
-  const wonLabel = findDealLabel(dealStages, "won") ?? "Won";
-  const lostLabel = findDealLabel(dealStages, "lost") ?? "Lost";
+  const wonStageValue = dealPipelineStatuses[0] ?? "matriculado";
+  const wonLabel =
+    findDealLabel(dealStages, wonStageValue) ??
+    findDealLabel(dealStages, "won") ??
+    "Matriculado";
+  const lostLabel =
+    findDealLabel(dealStages, "perdido") ??
+    findDealLabel(dealStages, "lost") ??
+    "Perdido";
+
+  const isWonStage = (stage: string) =>
+    dealPipelineStatuses.includes(stage) ||
+    stage === "matriculado" ||
+    stage === "won";
+  const isLostStage = (stage: string) => LOST_STAGES.has(stage);
 
   const { data, isPending } = useGetList<Deal>("deals", {
     pagination: { perPage: 100, page: 1 },
@@ -55,20 +76,21 @@ export const DealsChart = memo(() => {
       return {
         date: format(month, "MMM"),
         won: dealsByMonth[month]
-          .filter((deal: Deal) => deal.stage === "won")
+          .filter((deal: Deal) => isWonStage(deal.stage))
           .reduce((acc: number, deal: Deal) => {
             acc += deal.amount;
             return acc;
           }, 0),
         pending: dealsByMonth[month]
-          .filter((deal: Deal) => !["won", "lost"].includes(deal.stage))
+          .filter(
+            (deal: Deal) => !isWonStage(deal.stage) && !isLostStage(deal.stage),
+          )
           .reduce((acc: number, deal: Deal) => {
-            // @ts-expect-error - multiplier type issue
-            acc += deal.amount * multiplier[deal.stage];
+            acc += deal.amount * (multiplier[deal.stage] ?? 0.4);
             return acc;
           }, 0),
         lost: dealsByMonth[month]
-          .filter((deal: Deal) => deal.stage === "lost")
+          .filter((deal: Deal) => isLostStage(deal.stage))
           .reduce((acc: number, deal: Deal) => {
             acc -= deal.amount;
             return acc;
@@ -77,7 +99,8 @@ export const DealsChart = memo(() => {
     });
 
     return amountByMonth;
-  }, [data]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, dealPipelineStatuses]);
 
   if (isPending) return null; // FIXME return skeleton instead
   const range = months.reduce(

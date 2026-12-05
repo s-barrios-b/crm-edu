@@ -1,12 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { MoreVertical } from "lucide-react";
 import {
+  useCanAccess,
   useDeleteWithUndoController,
   useGetRecordRepresentation,
   useNotify,
   useTranslate,
   useUpdate,
 } from "ra-core";
+import { submitDeletionRequest } from "../misc/RequestDeletionButton";
 import { useEffect, useState } from "react";
 import { ReferenceField } from "@/components/admin/reference-field";
 import { DateField } from "@/components/admin/date-field";
@@ -47,7 +49,11 @@ export const Task = ({
 
   const [update, { isPending: isUpdatePending, isSuccess, variables }] =
     useUpdate();
-  const { handleDelete } = useDeleteWithUndoController({
+  const { canAccess: canDelete } = useCanAccess({
+    action: "delete",
+    resource: "tasks",
+  });
+  const { handleDelete: handleDirectDelete } = useDeleteWithUndoController({
     record: task,
     redirect: false,
     mutationOptions: {
@@ -58,6 +64,32 @@ export const Task = ({
       },
     },
   });
+
+  const handleDelete = async (e?: any) => {
+    if (canDelete) {
+      handleDirectDelete(e);
+      return;
+    }
+    try {
+      await submitDeletionRequest({
+        entityType: "tasks",
+        entityId: task.id,
+        entityLabel: (task.text || "Tarea").slice(0, 80),
+      });
+      await queryClient.invalidateQueries();
+      notify(
+        "Solicitud de eliminación enviada al administrador. La tarea se ocultó de la vista.",
+        { type: "info" },
+      );
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Error al solicitar eliminación",
+        { type: "error" },
+      );
+    }
+  };
 
   const handleEdit = () => {
     setOpenEdit(true);

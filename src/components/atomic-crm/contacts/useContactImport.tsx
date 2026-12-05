@@ -104,29 +104,71 @@ export function useContactImport() {
               .map((name) => tags.get(name))
               .filter((tag): tag is Tag => !!tag);
 
-            return dataProvider.create("contacts", {
-              data: {
-                first_name,
-                last_name,
-                gender,
-                title,
-                email_jsonb,
-                phone_jsonb,
-                background,
-                first_seen: first_seen
-                  ? new Date(first_seen).toISOString()
-                  : today,
-                last_seen: last_seen
-                  ? new Date(last_seen).toISOString()
-                  : today,
-                has_newsletter,
-                status,
-                company_id: company?.id,
-                tags: tagList.map((tag) => tag.id),
-                sales_id: user?.identity?.id,
-                linkedin_url,
-              },
-            });
+            const payload = {
+              first_name,
+              last_name,
+              gender,
+              title,
+              email_jsonb,
+              phone_jsonb,
+              background,
+              first_seen: first_seen
+                ? new Date(first_seen).toISOString()
+                : today,
+              last_seen: last_seen ? new Date(last_seen).toISOString() : today,
+              has_newsletter,
+              status,
+              company_id: company?.id,
+              tags: tagList.map((tag) => tag.id),
+              sales_id: user?.identity?.id,
+              linkedin_url,
+            };
+
+            return dataProvider
+              .create("contacts", { data: payload })
+              .catch(async (err: any) => {
+                const dup = err?.body?.duplicate as
+                  | {
+                      id?: number;
+                      email_jsonb?: Array<{ email: string; type: string }>;
+                      phone_jsonb?: Array<{ number: string; type: string }>;
+                    }
+                  | undefined;
+                if (err?.status === 409 && dup?.id) {
+                  const mergedEmails = [
+                    ...(dup.email_jsonb ?? []),
+                    ...email_jsonb,
+                  ].filter(
+                    (e, idx, arr) =>
+                      arr.findIndex(
+                        (x) => x.email.toLowerCase() === e.email.toLowerCase(),
+                      ) === idx,
+                  );
+                  const mergedPhones = [
+                    ...(dup.phone_jsonb ?? []),
+                    ...phone_jsonb,
+                  ].filter(
+                    (p, idx, arr) =>
+                      arr.findIndex(
+                        (x) =>
+                          x.number.replace(/\D+/g, "") ===
+                          p.number.replace(/\D+/g, ""),
+                      ) === idx,
+                  );
+                  return dataProvider.update("contacts", {
+                    id: dup.id,
+                    data: {
+                      email_jsonb: mergedEmails,
+                      phone_jsonb: mergedPhones,
+                      ...(title ? { title } : {}),
+                      ...(company?.id ? { company_id: company.id } : {}),
+                      ...(background ? { background } : {}),
+                    },
+                    previousData: { id: dup.id },
+                  });
+                }
+                throw err;
+              });
           },
         ),
       );

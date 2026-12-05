@@ -17,13 +17,18 @@ export const canAccess = <
     return true;
   }
 
-  // Non admins can't access the sales resource
-  if (params.resource === "sales") {
+  // Non admins can't access administrative resources
+  if (
+    params.resource === "sales" ||
+    params.resource === "configuration" ||
+    params.resource === "deletion_requests" ||
+    params.resource === "custom_fields"
+  ) {
     return false;
   }
 
-  // Non admins can't access the configuration resource
-  if (params.resource === "configuration") {
+  // Only administrators can delete records directly; gestores submit deletion requests
+  if (params.action === "delete") {
     return false;
   }
 

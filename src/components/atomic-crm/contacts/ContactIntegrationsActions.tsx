@@ -56,6 +56,7 @@ export const ContactIntegrationsActions = () => {
         onOpenChange={setEmailOpen}
         contactId={record.id}
         defaultEmail={defaultEmail}
+        contact={record}
       />
     </>
   );

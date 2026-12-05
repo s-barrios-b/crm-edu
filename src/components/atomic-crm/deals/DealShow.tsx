@@ -19,8 +19,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { CompanyAvatar } from "../companies/CompanyAvatar";
+import { AuditHistoryPanel } from "../misc/AuditHistoryPanel";
+import { CustomFieldsDisplay } from "../misc/CustomFieldsDisplay";
 import { NoteCreate } from "../notes/NoteCreate";
 import { NotesIterator } from "../notes/NotesIterator";
 import { useConfigurationContext } from "../root/ConfigurationContext";
@@ -175,18 +178,35 @@ const DealShowContent = () => {
           )}
 
           <div className="m-4">
+            <CustomFieldsDisplay
+              entityType="deal"
+              values={record.custom_values}
+            />
             <Separator className="mb-4" />
-            <InfiniteListBase
-              resource="deal_notes"
-              filter={{ deal_id: record.id }}
-              sort={{ field: "date", order: "DESC" }}
-              perPage={25}
-              disableSyncWithLocation
-              storeKey={false}
-              empty={<NoteCreate reference={"deals"} />}
-            >
-              <NotesIterator reference="deals" />
-            </InfiniteListBase>
+            <Tabs defaultValue="notes">
+              <TabsList>
+                <TabsTrigger value="notes">
+                  {translate("resources.notes.name", { smart_count: 2 })}
+                </TabsTrigger>
+                <TabsTrigger value="history">Historial</TabsTrigger>
+              </TabsList>
+              <TabsContent value="notes">
+                <InfiniteListBase
+                  resource="deal_notes"
+                  filter={{ deal_id: record.id }}
+                  sort={{ field: "date", order: "DESC" }}
+                  perPage={25}
+                  disableSyncWithLocation
+                  storeKey={false}
+                  empty={<NoteCreate reference={"deals"} />}
+                >
+                  <NotesIterator reference="deals" />
+                </InfiniteListBase>
+              </TabsContent>
+              <TabsContent value="history">
+                <AuditHistoryPanel entityType="deals" entityId={record.id} />
+              </TabsContent>
+            </Tabs>
           </div>
         </div>
       </div>

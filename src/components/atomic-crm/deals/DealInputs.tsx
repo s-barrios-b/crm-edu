@@ -11,6 +11,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import { AutocompleteCompanyInput } from "../companies/AutocompleteCompanyInput.tsx";
+import { CustomFieldsInputs } from "../misc/CustomFieldsInputs";
 import { AutocompleteContactInput } from "../contacts/AutocompleteContactInput.tsx";
 import { validateClosingDate } from "./dealUtils";
 
@@ -92,10 +93,11 @@ const DealMiscInputs = () => {
         choices={dealStages}
         optionText="label"
         optionValue="value"
-        defaultValue="opportunity"
+        defaultValue={dealStages[0]?.value ?? "interesado"}
         helperText={false}
         validate={required()}
       />
+      <CustomFieldsInputs entityType="deal" />
     </div>
   );
 };

@@ -1,3 +1,4 @@
+import { recordAuditLog } from "./audit.js";
 import type { SessionSale } from "./auth.js";
 import { jsonResponse } from "./auth.js";
 import { getDb } from "./db.js";
@@ -349,6 +350,13 @@ export async function handleCalRoute(
           currentSale.id,
         ],
       );
+      await recordAuditLog(db, {
+        salesId: currentSale.id,
+        entityType: "contacts",
+        entityId: contactId,
+        action: "cal_booking",
+        changes: { start, email, meetingUrl: meetingUrl ?? null },
+      });
       logged = true;
     }
 
@@ -484,6 +492,17 @@ export async function handleEmailRoute(
          VALUES ($1, $2, now(), $3, 'warm')`,
         [contactId, noteText, currentSale.id],
       );
+      await recordAuditLog(db, {
+        salesId: currentSale.id,
+        entityType: "contacts",
+        entityId: contactId,
+        action: "email_sent",
+        changes: {
+          to,
+          subject,
+          attachments: attachments.map((a) => a.filename),
+        },
+      });
       logged = true;
     }
 

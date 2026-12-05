@@ -1,5 +1,7 @@
 import type { Pool } from "@neondatabase/serverless";
+import { recordAuditLog } from "../audit.js";
 import { jsonResponse, type SessionSale } from "../auth.js";
+import { normalizeDeletableEntityType } from "./deletionRequestsRoutes.js";
 import {
   buildInsertQuery,
   buildOrderByClause,
@@ -50,10 +52,89 @@ async function cleanupOrphanedNoteAttachments(
   }
 }
 
+export function extractNormalizedContactKeys(
+  emailJsonb: unknown,
+  phoneJsonb: unknown,
+): { emails: string[]; phones: string[] } {
+  const emails = new Set<string>();
+  const phones = new Set<string>();
+
+  if (Array.isArray(emailJsonb)) {
+    for (const item of emailJsonb as Array<{ email?: string }>) {
+      const normalized = item?.email?.trim().toLowerCase();
+      if (normalized) emails.add(normalized);
+    }
+  }
+  if (Array.isArray(phoneJsonb)) {
+    for (const item of phoneJsonb as Array<{ number?: string }>) {
+      const digits = item?.number?.replace(/\D+/g, "") ?? "";
+      if (digits.length >= 7) phones.add(digits);
+    }
+  }
+  return {
+    emails: Array.from(emails),
+    phones: Array.from(phones),
+  };
+}
+
+export async function findDuplicateContact(
+  db: Pool,
+  emailJsonb: unknown,
+  phoneJsonb: unknown,
+): Promise<{
+  id: number;
+  first_name: string | null;
+  last_name: string | null;
+  email_jsonb: unknown;
+  phone_jsonb: unknown;
+} | null> {
+  const { emails, phones } = extractNormalizedContactKeys(
+    emailJsonb,
+    phoneJsonb,
+  );
+  if (emails.length === 0 && phones.length === 0) return null;
+
+  const conds: string[] = [];
+  const params: unknown[] = [];
+
+  if (emails.length > 0) {
+    params.push(emails);
+    conds.push(
+      `EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(c.email_jsonb, '[]'::jsonb)) e WHERE lower(trim(coalesce(e->>'email', ''))) = ANY($${params.length}::text[]))`,
+    );
+  }
+  if (phones.length > 0) {
+    params.push(phones);
+    conds.push(
+      `EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(c.phone_jsonb, '[]'::jsonb)) p WHERE regexp_replace(coalesce(p->>'number', ''), '\\D+', '', 'g') = ANY($${params.length}::text[]))`,
+    );
+  }
+
+  const { rows } = await db.query<{
+    id: number;
+    first_name: string | null;
+    last_name: string | null;
+    email_jsonb: unknown;
+    phone_jsonb: unknown;
+  }>(
+    `SELECT c.id, c.first_name, c.last_name, c.email_jsonb, c.phone_jsonb
+     FROM public.contacts c
+     WHERE (${conds.join(" OR ")})
+       AND NOT EXISTS (
+         SELECT 1 FROM public.deletion_requests dr
+         WHERE dr.entity_type = 'contacts' AND dr.entity_id = c.id AND dr.status = 'pending'
+       )
+     LIMIT 1`,
+    params,
+  );
+  return rows[0] ?? null;
+}
+
 export async function handleRpcRoute(
   req: Request,
   apiPath: string,
   db: Pool,
+  currentSale?: SessionSale,
 ): Promise<Response | null> {
   if (apiPath === "/rpc/global-search" && req.method === "POST") {
     const body = (await req.json()) as {
@@ -83,10 +164,52 @@ export async function handleRpcRoute(
       `SELECT public.merge_contacts($1, $2) AS winner_id`,
       [body.loserId, body.winnerId],
     );
-    return jsonResponse({ data: rows[0]?.winner_id });
+    const winnerId = rows[0]?.winner_id;
+    if (winnerId != null) {
+      await recordAuditLog(db, {
+        salesId: currentSale?.id ?? null,
+        entityType: "contacts",
+        entityId: winnerId,
+        action: "merge",
+        changes: { merged_from_contact_id: body.loserId },
+      });
+    }
+    return jsonResponse({ data: winnerId });
+  }
+
+  if (apiPath === "/rpc/check-duplicate-contact" && req.method === "POST") {
+    const body = (await req.json()) as {
+      email_jsonb?: unknown;
+      phone_jsonb?: unknown;
+    };
+    const duplicate = await findDuplicateContact(
+      db,
+      body.email_jsonb,
+      body.phone_jsonb,
+    );
+    return jsonResponse({ data: duplicate });
   }
 
   return null;
+}
+
+function buildPendingDeletionExclusion(
+  resource: string,
+  params: unknown[],
+): string | null {
+  const baseEntity = normalizeDeletableEntityType(resource);
+  if (!baseEntity) return null;
+  params.push(baseEntity);
+  return `NOT EXISTS (SELECT 1 FROM public.deletion_requests dr WHERE dr.entity_type = $${params.length} AND dr.entity_id = public."${resource}"."id" AND dr.status = 'pending')`;
+}
+
+function appendWhereCondition(
+  whereSql: string,
+  condition: string | null,
+): string {
+  if (!condition) return whereSql;
+  if (!whereSql.trim()) return `WHERE ${condition}`;
+  return `${whereSql} AND ${condition}`;
 }
 
 export async function handleDataRoute(
@@ -114,7 +237,9 @@ export async function handleDataRoute(
     };
 
     const params: unknown[] = [];
-    const whereSql = buildWhereClause(resource, body.filter, params);
+    const baseWhereSql = buildWhereClause(resource, body.filter, params);
+    const exclusionSql = buildPendingDeletionExclusion(resource, params);
+    const whereSql = appendWhereCondition(baseWhereSql, exclusionSql);
     const orderSql = buildOrderByClause(resource, body.sort);
     const page = Math.max(1, Number(body.pagination?.page ?? 1));
     const perPage = Math.min(
@@ -150,9 +275,12 @@ export async function handleDataRoute(
       return jsonResponse({ data: [] });
     }
     const cols = selectColumnsSql(resource);
+    const params: unknown[] = [ids];
+    const exclusionSql = buildPendingDeletionExclusion(resource, params);
+    const whereSql = appendWhereCondition(`WHERE "id" = ANY($1)`, exclusionSql);
     const { rows } = await db.query(
-      `SELECT ${cols} FROM public."${resource}" WHERE "id" = ANY($1)`,
-      [ids],
+      `SELECT ${cols} FROM public."${resource}" ${whereSql}`,
+      params,
     );
     return jsonResponse({ data: rows });
   }
@@ -160,9 +288,12 @@ export async function handleDataRoute(
   // GET /api/data/:resource/:id (getOne)
   if (actionOrId && req.method === "GET") {
     const cols = selectColumnsSql(resource);
+    const params: unknown[] = [actionOrId];
+    const exclusionSql = buildPendingDeletionExclusion(resource, params);
+    const whereSql = appendWhereCondition(`WHERE "id" = $1`, exclusionSql);
     const { rows } = await db.query(
-      `SELECT ${cols} FROM public."${resource}" WHERE "id" = $1 LIMIT 1`,
-      [actionOrId],
+      `SELECT ${cols} FROM public."${resource}" ${whereSql} LIMIT 1`,
+      params,
     );
     if (!rows[0]) {
       return jsonResponse({ message: "Record not found" }, 404);
@@ -177,10 +308,41 @@ export async function handleDataRoute(
     );
   }
 
+  if (resource === "configuration" && !currentSale.administrator) {
+    return jsonResponse(
+      {
+        message:
+          "Solo el administrador puede modificar la configuración global.",
+      },
+      403,
+    );
+  }
+
   // POST /api/data/:resource (create)
   if (!actionOrId && req.method === "POST") {
     const body = (await req.json()) as { data?: Record<string, unknown> };
     const data = { ...(body.data ?? {}) };
+    const forceCreate = data.__force === true;
+    delete data.__force;
+
+    if (resource === "contacts" && !forceCreate) {
+      const duplicate = await findDuplicateContact(
+        db,
+        data.email_jsonb,
+        data.phone_jsonb,
+      );
+      if (duplicate) {
+        return jsonResponse(
+          {
+            code: "duplicate_contact",
+            message: `Ya existe un contacto registrado (${[duplicate.first_name, duplicate.last_name].filter(Boolean).join(" ") || `#${duplicate.id}`}) con este correo o teléfono.`,
+            duplicate,
+          },
+          409,
+        );
+      }
+    }
+
     if (
       RESOURCES_WITH_SALES_ID.has(resource) &&
       (data.sales_id === undefined || data.sales_id === null)
@@ -189,21 +351,34 @@ export async function handleDataRoute(
     }
     const { text, values } = buildInsertQuery(resource, data);
     const { rows } = await db.query(text, values);
+    if (rows[0]?.id != null) {
+      await recordAuditLog(db, {
+        salesId: currentSale.id,
+        entityType: resource,
+        entityId: rows[0].id,
+        action: "create",
+        changes: { fields: Object.keys(data) },
+      });
+    }
     return jsonResponse({ data: rows[0] }, 201);
   }
 
   // PATCH /api/data/:resource/:id (update)
   if (actionOrId && req.method === "PATCH") {
     const body = (await req.json()) as { data?: Record<string, unknown> };
-    const { text, values } = buildUpdateQuery(
-      resource,
-      actionOrId,
-      body.data ?? {},
-    );
+    const patchData = body.data ?? {};
+    const { text, values } = buildUpdateQuery(resource, actionOrId, patchData);
     const { rows } = await db.query(text, values);
     if (!rows[0]) {
       return jsonResponse({ message: "Record not found" }, 404);
     }
+    await recordAuditLog(db, {
+      salesId: currentSale.id,
+      entityType: resource,
+      entityId: actionOrId,
+      action: "update",
+      changes: { fields: Object.keys(patchData) },
+    });
     return jsonResponse({ data: rows[0] });
   }
 
@@ -232,8 +407,17 @@ export async function handleDataRoute(
     return jsonResponse({ data: rows.map((r) => r.id) });
   }
 
-  // DELETE /api/data/:resource/:id (delete)
+  // DELETE /api/data/:resource/:id (delete — Admin only)
   if (actionOrId && req.method === "DELETE") {
+    if (!currentSale.administrator) {
+      return jsonResponse(
+        {
+          message:
+            "Solo el administrador puede eliminar registros. Envía una solicitud de eliminación.",
+        },
+        403,
+      );
+    }
     const cols = selectColumnsSql(resource);
     const { rows } = await db.query(
       `DELETE FROM public."${resource}" WHERE "id" = $1 RETURNING ${cols}`,
@@ -245,11 +429,27 @@ export async function handleDataRoute(
     if (resource === "contact_notes" || resource === "deal_notes") {
       await cleanupOrphanedNoteAttachments(db, rows[0].attachments);
     }
+    await recordAuditLog(db, {
+      salesId: currentSale.id,
+      entityType: resource,
+      entityId: actionOrId,
+      action: "delete",
+      changes: {},
+    });
     return jsonResponse({ data: rows[0] });
   }
 
-  // DELETE /api/data/:resource (deleteMany)
+  // DELETE /api/data/:resource (deleteMany — Admin only)
   if (!actionOrId && req.method === "DELETE") {
+    if (!currentSale.administrator) {
+      return jsonResponse(
+        {
+          message:
+            "Solo el administrador puede eliminar registros. Envía una solicitud de eliminación.",
+        },
+        403,
+      );
+    }
     const body = (await req.json()) as { ids?: (string | number)[] };
     const ids = body.ids ?? [];
     if (ids.length === 0) {
@@ -265,6 +465,15 @@ export async function handleDataRoute(
       `DELETE FROM public."${resource}" WHERE "id" = ANY($1) RETURNING "id"`,
       [ids],
     );
+    for (const r of rows) {
+      await recordAuditLog(db, {
+        salesId: currentSale.id,
+        entityType: resource,
+        entityId: r.id,
+        action: "delete",
+        changes: { bulk: true },
+      });
+    }
     return jsonResponse({ data: rows.map((r) => r.id) });
   }
 

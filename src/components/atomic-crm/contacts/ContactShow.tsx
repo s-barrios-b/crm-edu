@@ -34,6 +34,8 @@ import { ContactAside } from "./ContactAside";
 import { ContactIntegrationsActions } from "./ContactIntegrationsActions";
 import { useTrackRecentContact } from "./useRecentContacts";
 import { MobileBackButton } from "../misc/MobileBackButton";
+import { AuditHistoryPanel } from "../misc/AuditHistoryPanel";
+import { CustomFieldsDisplay } from "../misc/CustomFieldsDisplay";
 
 export const ContactShow = (props: ShowBaseProps = {}) => {
   const isMobile = useIsMobile();
@@ -315,20 +317,41 @@ const ContactShowContent = () => {
                 </ReferenceField>
               </div>
             </div>
+            <CustomFieldsDisplay
+              entityType="contact"
+              values={record.custom_values}
+            />
             <ContactIntegrationsActions />
-            <InfiniteListBase
-              resource="contact_notes"
-              filter={{ contact_id: record.id }}
-              sort={{ field: "date", order: "DESC" }}
-              perPage={25}
-              disableSyncWithLocation
-              storeKey={false}
-              empty={
-                <NoteCreate reference="contacts" showStatus className="mt-4" />
-              }
-            >
-              <NotesIterator reference="contacts" showStatus />
-            </InfiniteListBase>
+            <Tabs defaultValue="notes" className="mt-4">
+              <TabsList>
+                <TabsTrigger value="notes">
+                  {translate("resources.notes.name", { smart_count: 2 })}
+                </TabsTrigger>
+                <TabsTrigger value="history">Historial</TabsTrigger>
+              </TabsList>
+              <TabsContent value="notes">
+                <InfiniteListBase
+                  resource="contact_notes"
+                  filter={{ contact_id: record.id }}
+                  sort={{ field: "date", order: "DESC" }}
+                  perPage={25}
+                  disableSyncWithLocation
+                  storeKey={false}
+                  empty={
+                    <NoteCreate
+                      reference="contacts"
+                      showStatus
+                      className="mt-4"
+                    />
+                  }
+                >
+                  <NotesIterator reference="contacts" showStatus />
+                </InfiniteListBase>
+              </TabsContent>
+              <TabsContent value="history">
+                <AuditHistoryPanel entityType="contacts" entityId={record.id} />
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
       </div>

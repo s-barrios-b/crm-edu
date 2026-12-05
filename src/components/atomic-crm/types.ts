@@ -103,6 +103,7 @@ export type Contact = {
   phone_jsonb: PhoneNumberAndType[];
   nb_tasks?: number;
   company_name?: string;
+  custom_values?: Record<string, string | number | boolean | null>;
 } & Pick<RaRecord, "id">;
 
 export type ContactNote = {
@@ -128,6 +129,7 @@ export type Deal = {
   expected_closing_date: string | null;
   sales_id: Identifier;
   index: number;
+  custom_values?: Record<string, string | number | boolean | null>;
 } & Pick<RaRecord, "id">;
 
 export type DealNote = {

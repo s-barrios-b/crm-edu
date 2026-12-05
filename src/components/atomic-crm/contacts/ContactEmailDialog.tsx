@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import DOMPurify from "dompurify";
 import { useNotify, type Identifier } from "ra-core";
 import {
   Bold,
+  FileText,
   Italic,
   Link as LinkIcon,
   List,
   Loader2,
   Paperclip,
+  Save,
   Trash2,
   Underline,
 } from "lucide-react";
+import type { Contact } from "../types";
+import { interpolateEmailTemplate } from "./emailTemplateUtils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -56,11 +60,20 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+interface EmailTemplateItem {
+  id: number;
+  name: string;
+  subject: string;
+  body_html: string;
+  is_shared: boolean;
+}
+
 interface ContactEmailDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contactId: Identifier;
   defaultEmail: string;
+  contact?: Contact;
 }
 
 export const ContactEmailDialog = ({
@@ -68,6 +81,7 @@ export const ContactEmailDialog = ({
   onOpenChange,
   contactId,
   defaultEmail,
+  contact,
 }: ContactEmailDialogProps) => {
   const notify = useNotify();
   const queryClient = useQueryClient();
@@ -75,6 +89,22 @@ export const ContactEmailDialog = ({
   const [emailTo, setEmailTo] = useState(defaultEmail);
   const [emailSubject, setEmailSubject] = useState("");
   const [emailMessage, setEmailMessage] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
+
+  const { data: templates = [] } = useQuery({
+    queryKey: ["email-templates"],
+    enabled: open,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const res = await fetch("/api/email-templates", {
+        credentials: "include",
+      });
+      if (!res.ok) return [] as EmailTemplateItem[];
+      const body = (await res.json()) as { data?: EmailTemplateItem[] };
+      return body.data ?? [];
+    },
+  });
   const [includeSignature, setIncludeSignature] = useState(true);
   const [editingSignature, setEditingSignature] = useState(false);
   const [emailSignature, setEmailSignature] = useState(() => {
@@ -220,6 +250,62 @@ export const ContactEmailDialog = ({
     }
   };
 
+  const handleSelectTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    const tpl = templates.find((t) => String(t.id) === templateId);
+    if (!tpl) return;
+    const resolvedSubject = interpolateEmailTemplate(tpl.subject, contact);
+    const resolvedHtml = DOMPurify.sanitize(
+      interpolateEmailTemplate(tpl.body_html, contact),
+    );
+    setEmailSubject(resolvedSubject);
+    setEmailMessage(resolvedHtml);
+    if (editorRef.current) {
+      editorRef.current.innerHTML = resolvedHtml;
+    }
+  };
+
+  const handleSaveAsTemplate = async () => {
+    const currentHtml = editorRef.current?.innerHTML || emailMessage;
+    if (!emailSubject.trim() || !currentHtml.trim()) {
+      notify("Escribe un asunto y un mensaje antes de guardar la plantilla.", {
+        type: "warning",
+      });
+      return;
+    }
+    const name = window.prompt("Nombre para la plantilla:");
+    if (!name?.trim()) return;
+    setSavingTemplate(true);
+    try {
+      const res = await fetch("/api/email-templates", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          subject: emailSubject.trim(),
+          body_html: DOMPurify.sanitize(currentHtml),
+          is_shared: true,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string };
+      if (!res.ok) {
+        throw new Error(body.message || "No se pudo guardar la plantilla.");
+      }
+      await queryClient.invalidateQueries({ queryKey: ["email-templates"] });
+      notify("Plantilla guardada correctamente.", { type: "success" });
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Error al guardar la plantilla.",
+        { type: "error" },
+      );
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -231,6 +317,40 @@ export const ContactEmailDialog = ({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSendEmail} className="space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label
+                htmlFor="email_template"
+                className="flex items-center gap-1.5"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Plantilla rápida
+              </Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={savingTemplate}
+                onClick={handleSaveAsTemplate}
+              >
+                <Save className="h-3.5 w-3.5 mr-1" />
+                Guardar como plantilla
+              </Button>
+            </div>
+            <select
+              id="email_template"
+              className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+              value={selectedTemplateId}
+              onChange={(e) => handleSelectTemplate(e.target.value)}
+            >
+              <option value="">Seleccionar plantilla (opcional)...</option>
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name} {tpl.is_shared ? "(Compartida)" : "(Personal)"}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="email_to">Para</Label>
             <Input

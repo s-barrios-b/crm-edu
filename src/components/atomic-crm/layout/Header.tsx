@@ -1,4 +1,12 @@
-import { FileText, Import, Settings, User, Users } from "lucide-react";
+import {
+  FileText,
+  Import,
+  Settings,
+  ShieldAlert,
+  User,
+  Users,
+} from "lucide-react";
+import { DeletionRequestsPage } from "../settings/DeletionRequestsPage";
 import { CanAccess, useTranslate, useUserMenu } from "ra-core";
 import { Link, matchPath, useLocation } from "react-router";
 import { RefreshButton } from "@/components/admin/refresh-button";
@@ -9,6 +17,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import { ImportPage } from "../misc/ImportPage";
 import { ChangelogPage } from "../misc/ChangelogPage";
+import { ConsolidatedReportsPage } from "../reports/ConsolidatedReportsPage";
 import { GlobalSearchButton } from "../search/GlobalSearchButton";
 
 const Header = () => {
@@ -25,6 +34,8 @@ const Header = () => {
     currentPath = "/companies";
   } else if (matchPath("/deals/*", location.pathname)) {
     currentPath = "/deals";
+  } else if (matchPath("/reports/*", location.pathname)) {
+    currentPath = "/reports";
   } else {
     currentPath = false;
   }
@@ -70,6 +81,11 @@ const Header = () => {
                     to="/deals"
                     isActive={currentPath === "/deals"}
                   />
+                  <NavigationTab
+                    label="Consolidado"
+                    to={ConsolidatedReportsPage.path}
+                    isActive={currentPath === "/reports"}
+                  />
                 </nav>
               </div>
               <div className="flex items-center">
@@ -85,6 +101,9 @@ const Header = () => {
                   </CanAccess>
                   <CanAccess resource="configuration" action="edit">
                     <SettingsMenu />
+                  </CanAccess>
+                  <CanAccess resource="deletion_requests" action="list">
+                    <DeletionRequestsMenuItem />
                   </CanAccess>
                   <ImportFromJsonMenuItem />
                   <ChangelogMenuItem />
@@ -166,6 +185,29 @@ const SettingsMenu = () => {
     >
       <Settings />
       {translate("crm.settings.title")}
+    </DropdownMenuItem>
+  );
+};
+
+const DeletionRequestsMenuItem = () => {
+  const userMenuContext = useUserMenu();
+  if (!userMenuContext) {
+    throw new Error(
+      "<DeletionRequestsMenuItem> must be used inside <UserMenu>",
+    );
+  }
+  return (
+    <DropdownMenuItem
+      onClick={userMenuContext.onClose}
+      render={
+        <Link
+          to={DeletionRequestsPage.path}
+          className="flex items-center gap-2"
+        />
+      }
+    >
+      <ShieldAlert />
+      Solicitudes de eliminación
     </DropdownMenuItem>
   );
 };

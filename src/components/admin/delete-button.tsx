@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { humanize, singularize } from "inflection";
 import type { UseDeleteOptions, RedirectionSideEffect } from "ra-core";
 import {
+  useCanAccess,
   useDeleteWithUndoController,
   useGetRecordRepresentation,
   useResourceTranslation,
@@ -11,6 +12,10 @@ import {
   useResourceContext,
   useTranslate,
 } from "ra-core";
+import {
+  REQUESTABLE_DELETE_RESOURCES,
+  RequestDeletionButton,
+} from "@/components/atomic-crm/misc/RequestDeletionButton";
 
 export type DeleteButtonProps = {
   label?: string;
@@ -55,6 +60,11 @@ export const DeleteButton = (props: DeleteButtonProps) => {
   } = props;
   const record = useRecordContext(props);
   const resource = useResourceContext(props);
+  const { canAccess: canDelete, isPending: isAccessPending } = useCanAccess({
+    action: "delete",
+    resource: resource ?? "",
+    record,
+  });
 
   const { isPending, handleDelete } = useDeleteWithUndoController({
     record,
@@ -90,6 +100,35 @@ export const DeleteButton = (props: DeleteButtonProps) => {
     },
     userText: labelProp,
   });
+
+  if (isAccessPending) {
+    return null;
+  }
+
+  if (!canDelete) {
+    if (
+      resource &&
+      record?.id != null &&
+      REQUESTABLE_DELETE_RESOURCES.has(resource)
+    ) {
+      return (
+        <RequestDeletionButton
+          entityType={resource}
+          entityId={record.id}
+          entityLabel={
+            typeof recordRepresentation === "string"
+              ? recordRepresentation
+              : `#${record.id}`
+          }
+          redirectTo={typeof redirect === "string" ? redirect : false}
+          size={size}
+          variant={variant}
+          className={className}
+        />
+      );
+    }
+    return null;
+  }
 
   return (
     <Button

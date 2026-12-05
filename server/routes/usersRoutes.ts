@@ -23,9 +23,19 @@ export async function handleUsersRoute(
       disabled?: boolean;
     };
     const email = body.email?.trim().toLowerCase();
+    const password = body.password?.trim();
     if (!email || !body.first_name || !body.last_name) {
       return jsonResponse(
-        { message: "email, first_name and last_name are required" },
+        { message: "Correo, nombre y apellido son obligatorios." },
+        400,
+      );
+    }
+    if (!password || password.length < 6) {
+      return jsonResponse(
+        {
+          message:
+            "La contraseña es obligatoria y debe tener al menos 6 caracteres.",
+        },
         400,
       );
     }
@@ -47,9 +57,7 @@ export async function handleUsersRoute(
       );
     }
 
-    const passwordHash = body.password
-      ? hashPassword(body.password)
-      : hashPassword(randomBytes(24).toString("hex"));
+    const passwordHash = hashPassword(password);
 
     const { rows: userRows } = await db.query<{ id: string }>(
       `INSERT INTO public.auth_users (email, password_hash)
@@ -79,6 +87,7 @@ export async function handleUsersRoute(
     const body = (await req.json()) as {
       sales_id?: number;
       email?: string;
+      password?: string;
       secondary_emails?: string[];
       first_name?: string;
       last_name?: string;
@@ -140,6 +149,20 @@ export async function handleUsersRoute(
       await db.query(
         `UPDATE public.auth_users SET email = $1, updated_at = now() WHERE id = $2`,
         [nextEmail, target.user_id],
+      );
+    }
+
+    if (currentSale.administrator && body.password?.trim()) {
+      const nextPassword = body.password.trim();
+      if (nextPassword.length < 6) {
+        return jsonResponse(
+          { message: "La contraseña debe tener al menos 6 caracteres." },
+          400,
+        );
+      }
+      await db.query(
+        `UPDATE public.auth_users SET password_hash = $1, updated_at = now() WHERE id = $2`,
+        [hashPassword(nextPassword), target.user_id],
       );
     }
 

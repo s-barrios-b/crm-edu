@@ -13,36 +13,35 @@ export const defaultCurrency = "USD";
 export const defaultTitle = "Universidad de la Costa";
 
 export const defaultCompanySectors = [
-  { value: "communication-services", label: "Servicios de Comunicación" },
-  { value: "consumer-discretionary", label: "Consumo Discrecional" },
-  { value: "consumer-staples", label: "Consumo Básico" },
-  { value: "energy", label: "Energía" },
-  { value: "financials", label: "Finanzas" },
-  { value: "health-care", label: "Salud" },
-  { value: "industrials", label: "Industria" },
-  { value: "information-technology", label: "Tecnología de la Información" },
-  { value: "materials", label: "Materiales" },
-  { value: "real-estate", label: "Bienes Raíces" },
-  { value: "utilities", label: "Servicios Públicos" },
+  { value: "educacion-superior", label: "Educación Superior" },
+  { value: "sector-publico", label: "Sector Público" },
+  { value: "salud", label: "Salud" },
+  { value: "ingenieria-tecnologia", label: "Ingeniería y Tecnología" },
+  { value: "empresa-privada", label: "Empresa Privada" },
+  { value: "investigacion", label: "Investigación y Desarrollo" },
+  { value: "finanzas", label: "Finanzas y Economía" },
+  { value: "derecho-humanidades", label: "Derecho y Ciencias Sociales" },
+  { value: "otro", label: "Otro" },
 ];
 
 export const defaultDealStages = [
-  { value: "opportunity", label: "Oportunidad" },
-  { value: "proposal-sent", label: "Propuesta enviada" },
-  { value: "in-negociation", label: "En negociación" },
-  { value: "won", label: "Ganado" },
-  { value: "lost", label: "Perdido" },
-  { value: "delayed", label: "Aplazado" },
+  { value: "interesado", label: "Interesado" },
+  { value: "contactado", label: "Contactado" },
+  { value: "entrevista", label: "Entrevista / Cita" },
+  { value: "postulado", label: "Postulado / Documentación" },
+  { value: "inscrito", label: "Inscrito / Admitido" },
+  { value: "matriculado", label: "Matriculado" },
+  { value: "perdido", label: "Perdido / No interesado" },
 ];
 
-export const defaultDealPipelineStatuses = ["won"];
+export const defaultDealPipelineStatuses = ["matriculado"];
 
 export const defaultDealCategories = [
-  { value: "other", label: "Otro" },
-  { value: "copywriting", label: "Redacción" },
-  { value: "print-project", label: "Proyecto impreso" },
-  { value: "ui-design", label: "Diseño UI" },
-  { value: "website-design", label: "Diseño web" },
+  { value: "maestria", label: "Maestría" },
+  { value: "doctorado", label: "Doctorado" },
+  { value: "especializacion", label: "Especialización" },
+  { value: "educacion-continua", label: "Educación Continua" },
+  { value: "otro", label: "Otro" },
 ];
 
 export const defaultNoteStatuses = [

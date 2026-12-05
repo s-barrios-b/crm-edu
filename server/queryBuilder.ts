@@ -61,6 +61,7 @@ export const READABLE_RESOURCES = {
     "linkedin_url",
     "email_jsonb",
     "phone_jsonb",
+    "custom_values",
   ],
   contacts_summary: [
     "id",
@@ -84,6 +85,7 @@ export const READABLE_RESOURCES = {
     "phone_fts",
     "company_name",
     "nb_tasks",
+    "custom_values",
   ],
   contact_notes: [
     "id",
@@ -109,6 +111,7 @@ export const READABLE_RESOURCES = {
     "expected_closing_date",
     "sales_id",
     "index",
+    "custom_values",
   ],
   deal_notes: [
     "id",
@@ -188,6 +191,7 @@ const JSONB_COLUMNS = new Set<string>([
   "email_jsonb",
   "phone_jsonb",
   "secondary_emails",
+  "custom_values",
   "config",
 ]);
 
