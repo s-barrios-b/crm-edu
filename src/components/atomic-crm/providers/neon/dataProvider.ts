@@ -21,8 +21,9 @@ import type {
 import type { ConfigurationContextValue } from "../../root/ConfigurationContext";
 import { getCompanyAvatar } from "../commons/getCompanyAvatar";
 import { getContactAvatar } from "../commons/getContactAvatar";
-import { searchDealCategories } from "../supabase/searchDealCategories";
+import { searchDealCategories } from "../commons/searchDealCategories";
 import { getIsInitialized, markInitializedCache } from "./authProvider";
+import { neonQueuedFetch } from "./requestQueue";
 
 async function apiFetch<T = any>(
   url: string,
@@ -33,7 +34,7 @@ async function apiFetch<T = any>(
     ? {}
     : { "Content-Type": "application/json" };
 
-  const res = await fetch(url, {
+  const res = await neonQueuedFetch(url, {
     credentials: "include",
     ...options,
     headers: {

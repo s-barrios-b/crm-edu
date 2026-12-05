@@ -593,7 +593,7 @@ export const useImportFromJson = (): [
 
     let currentTask: Promise<any> | null = null;
     let currentBatch: Array<Promise<void>> = [];
-    const BATCH_SIZE = 50;
+    const BATCH_SIZE = 5;
 
     const parser = new JSONParser({
       paths: [

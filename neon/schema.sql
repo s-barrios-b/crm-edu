@@ -152,6 +152,14 @@ create table if not exists public.favicons_excluded_domains (
     domain text not null
 );
 
+create table if not exists public.storage_objects (
+    key text primary key,
+    size_bytes bigint not null check (size_bytes >= 0),
+    content_type text,
+    sales_id bigint references public.sales(id) on delete set null,
+    created_at timestamp with time zone not null default now()
+);
+
 -- Foreign key indexes
 create index if not exists contact_notes_contact_id_idx on public.contact_notes using btree (contact_id);
 create index if not exists contacts_company_id_idx on public.contacts using btree (company_id);
@@ -440,6 +448,8 @@ create index if not exists deal_notes_fts_idx on public.deal_notes using gin (ft
 
 create index if not exists contacts_first_seen_idx on public.contacts using btree (first_seen desc nulls last);
 create index if not exists tasks_open_created_at_idx on public.tasks using btree (created_at desc) where done_date is null;
+create index if not exists tasks_open_sales_due_date_idx on public.tasks using btree (sales_id, due_date) where done_date is null;
+create index if not exists tasks_open_contact_due_date_idx on public.tasks using btree (contact_id, due_date) where done_date is null;
 create index if not exists contact_notes_date_idx on public.contact_notes using btree (date desc nulls last);
 create index if not exists deal_notes_date_idx on public.deal_notes using btree (date desc nulls last);
 

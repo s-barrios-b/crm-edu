@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { isTransientDbError } from "./db.js";
 import {
   buildInsertQuery,
   buildOrderByClause,
+  buildUpdateManyQuery,
   buildUpdateQuery,
   buildWhereClause,
   parsePgArrayInput,
@@ -98,5 +100,25 @@ describe("server/queryBuilder", () => {
       `UPDATE public."deals" SET "stage" = $1, "amount" = $2 WHERE "id" = $3 RETURNING`,
     );
     expect(upd.values).toEqual(["won", 5000, 42]);
+  });
+
+  it("builds a single batched UPDATE query for updateMany", () => {
+    const batch = buildUpdateManyQuery("tasks", [10, 11, 12], {
+      done_date: "2026-12-04T12:00:00Z",
+    });
+    expect(batch.text).toBe(
+      `UPDATE public."tasks" SET "done_date" = $1 WHERE "id" = ANY($2) RETURNING "id"`,
+    );
+    expect(batch.values).toEqual(["2026-12-04T12:00:00Z", [10, 11, 12]]);
+  });
+
+  it("detects transient Neon/PostgreSQL connection errors", () => {
+    expect(isTransientDbError({ code: "57P01" })).toBe(true);
+    expect(isTransientDbError({ code: "53300" })).toBe(true);
+    expect(
+      isTransientDbError(new Error("Connection terminated unexpectedly")),
+    ).toBe(true);
+    expect(isTransientDbError({ code: "23505" })).toBe(false);
+    expect(isTransientDbError(new Error("syntax error"))).toBe(false);
   });
 });

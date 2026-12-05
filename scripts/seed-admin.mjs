@@ -7,12 +7,17 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const email = (process.env.ADMIN_EMAIL || "sebastianbarriosbarrios@gmail.com")
-  .trim()
-  .toLowerCase();
-const firstName = process.env.ADMIN_FIRST_NAME || "Sebastian";
-const lastName = process.env.ADMIN_LAST_NAME || "Barrios";
-const password = process.env.ADMIN_PASSWORD || "AdminCrm2026!";
+const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+const firstName = process.env.ADMIN_FIRST_NAME?.trim() || "Admin";
+const lastName = process.env.ADMIN_LAST_NAME?.trim() || "CRM";
+const password = process.env.ADMIN_PASSWORD?.trim();
+
+if (!email || !password) {
+  console.error(
+    "Error: Set ADMIN_EMAIL and ADMIN_PASSWORD in your environment before running seed-admin.mjs.",
+  );
+  process.exit(1);
+}
 
 function hashPassword(plain) {
   const salt = randomBytes(16).toString("hex");

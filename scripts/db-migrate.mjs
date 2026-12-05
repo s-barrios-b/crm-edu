@@ -16,9 +16,9 @@ const sql = readFileSync(schemaPath, "utf8");
 const pool = new Pool({ connectionString: databaseUrl });
 
 try {
-  console.log("Applying Neon PostgreSQL schema from neon/schema.sql...");
+  console.warn("Applying Neon PostgreSQL schema from neon/schema.sql...");
   await pool.query(sql);
-  console.log("Neon schema applied successfully.");
+  console.warn("Neon schema applied successfully.");
 } catch (error) {
   console.error("Failed to apply Neon schema:", error);
   process.exitCode = 1;

@@ -66,20 +66,23 @@ Este documento define la especificación ejecutable para completar la autenticac
     - Crea la reserva en Cal.com API v2 usando `CAL_API_KEY` para el `eventTypeId` configurado.
     - Registra automáticamente una tarea (`public.tasks`) o nota (`public.contact_notes`) en Neon asociada al `contactId` con la fecha/hora y enlace de la reunión.
 
-### REQ-05: Envío de Correo de Confirmación / Seguimiento vía Resend
-- **Archivo objetivo:** `server/router.ts`
-- **Variables de entorno:** `RESEND_API_KEY`, `EMAIL_FROM` (ej. `CRM <onboarding@resend.dev>` o dominio verificado).
+### REQ-05: Envío de Correo Enriquecido de Confirmación / Seguimiento (Gmail SMTP / Resend)
+- **Archivos objetivo:** `server/mailer.ts`, `server/integrations.ts`, `server/router.ts`
+- **Variables de entorno:** `GMAIL_USER` + `GMAIL_APP_PASSWORD` (prioritario) o `RESEND_API_KEY` + `EMAIL_FROM`, y `EMAIL_FROM_NAME`.
 - **Comportamiento requerido:**
   - `POST /api/email/send` (requiere sesión autenticada):
-    - Recibe `{ to, subject, html, contactId? }`.
-    - Envía el correo mediante `https://api.resend.com/emails` usando `RESEND_API_KEY`.
-    - Si `contactId` está presente, registra una nota en `public.contact_notes` indicando el envío del correo.
+    - Recibe `{ to, subject, html, signatureHtml?, attachments?, contactId? }`, donde `attachments` es un arreglo opcional de `{ filename, contentType, contentBase64 }` (máximo 5 archivos y **3 MB** totales decodificados).
+    - Combina `html` con `signatureHtml` (si se envía) y despacha el correo vía **Gmail SMTP (`nodemailer`)** o **Resend** (`https://api.resend.com/emails`).
+    - Si `contactId` está presente, registra una nota en `public.contact_notes` indicando el asunto, resumen del texto y nombres de los adjuntos enviados.
 
-### REQ-06: UI en Ficha de Contacto para Agendar con Cal.com y Enviar Correo con Resend
-- **Archivo objetivo:** `src/components/atomic-crm/contacts/ContactShow.tsx` (o componente auxiliar en `contacts/`)
+### REQ-06: UI en Ficha de Contacto para Agendar con Cal.com y Enviar Correo Enriquecido
+- **Archivo objetivo:** `src/components/atomic-crm/contacts/ContactIntegrationsActions.tsx`
 - **Comportamiento requerido:**
   - Agregar acción **"Agendar reunión (Cal.com)"** que abra un modal para elegir fecha, consultar horarios disponibles (`GET /api/cal/slots`) y confirmar la reserva (`POST /api/cal/bookings`) pre-llenando nombre y correo del contacto.
-  - Agregar acción **"Enviar correo (Resend)"** que abra un modal con asunto y mensaje para enviar vía `POST /api/email/send`.
+  - Agregar acción **"Enviar correo"** que abra un modal con:
+    - Editor de texto enriquecido (negrita, cursiva, subrayado, listas, enlaces) sanitizado con `DOMPurify`.
+    - Firma de correo opcional y editable (persistida en `localStorage` por usuario).
+    - Selector de adjuntos (imágenes y documentos) con validación de máximo 5 archivos y **3 MB** totales.
 
 ---
 
@@ -126,10 +129,10 @@ Este documento define la especificación ejecutable para completar la autenticac
 - **Cuando** selecciona fecha y horario disponible en el modal de Cal.com y confirma
 - **Entonces** `POST /api/cal/bookings` crea la reserva en Cal.com y guarda el registro asociado al contacto en Neon.
 
-### AC-05: Admin envía correo a un cliente vía Resend
-- **Dado** que el Admin está autenticado y abre la ficha de un contacto
-- **Cuando** completa asunto/mensaje y envía desde el modal de correo
-- **Entonces** `POST /api/email/send` despacha el correo vía Resend y registra la actividad en el contacto.
+### AC-05: Admin envía correo enriquecido con firma y adjuntos
+- **Dado** que el usuario está autenticado y abre la ficha de un contacto
+- **Cuando** aplica formato HTML, activa su firma, adjunta imágenes o documentos (<= 3 MB totales) y envía desde el modal de correo
+- **Entonces** `POST /api/email/send` despacha el correo (vía Gmail SMTP o Resend) con el HTML, la firma y los adjuntos, y registra la nota en el contacto.
 
 ---
 

@@ -1,10 +1,17 @@
 import nodemailer from "nodemailer";
 
+export interface EmailAttachmentInput {
+  filename: string;
+  contentType: string;
+  contentBase64: string;
+}
+
 export interface SendEmailInput {
   to: string;
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachmentInput[];
 }
 
 export interface SendEmailResult {
@@ -51,6 +58,15 @@ export async function sendEmail(
       subject: input.subject,
       html: input.html,
       replyTo: input.replyTo || gmailUser,
+      ...(input.attachments?.length
+        ? {
+            attachments: input.attachments.map((att) => ({
+              filename: att.filename,
+              content: Buffer.from(att.contentBase64, "base64"),
+              contentType: att.contentType,
+            })),
+          }
+        : {}),
     });
 
     return {
@@ -76,6 +92,14 @@ export async function sendEmail(
         subject: input.subject,
         html: input.html,
         ...(input.replyTo ? { reply_to: input.replyTo } : {}),
+        ...(input.attachments?.length
+          ? {
+              attachments: input.attachments.map((att) => ({
+                filename: att.filename,
+                content: att.contentBase64,
+              })),
+            }
+          : {}),
       }),
     });
 

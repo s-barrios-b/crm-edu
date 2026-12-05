@@ -57,7 +57,7 @@ export const DataImportProvider = ({ children }: { children: ReactNode }) => {
     resources.find(({ name }) => name === resourceName) ?? resources[0];
 
   const { importer, parseCsv, reset } = usePapaParse<ImportRow>({
-    batchSize: 10,
+    batchSize: 5,
     textColumns: resource?.textColumns,
     processBatch: resource?.processBatch ?? rejectImport,
   });

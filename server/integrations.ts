@@ -1,7 +1,12 @@
 import type { SessionSale } from "./auth.js";
 import { jsonResponse } from "./auth.js";
 import { getDb } from "./db.js";
-import { getEmailProvider, isEmailConfigured, sendEmail } from "./mailer.js";
+import {
+  getEmailProvider,
+  isEmailConfigured,
+  sendEmail,
+  type EmailAttachmentInput,
+} from "./mailer.js";
 
 const CAL_API_BASE = "https://api.cal.com/v2";
 
@@ -382,23 +387,58 @@ export async function handleEmailRoute(
       subject?: string;
       message?: string;
       html?: string;
+      signatureHtml?: string;
+      attachments?: EmailAttachmentInput[];
       contactId?: number | string;
     };
 
     const to = body.to?.trim().toLowerCase();
     const subject = body.subject?.trim();
     const message = body.message?.trim();
-    const html =
+    const rawHtml =
       body.html?.trim() ||
       (message
         ? `<div style="font-family: Arial, sans-serif; line-height: 1.6;">${escapeHtml(
             message,
           ).replace(/\n/g, "<br/>")}</div>`
         : "");
+    const signatureHtml = body.signatureHtml?.trim();
+    const html = signatureHtml
+      ? `${rawHtml}<hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;"/><div style="font-family: Arial, sans-serif; font-size: 13px; color: #4b5563;">${signatureHtml}</div>`
+      : rawHtml;
 
-    if (!to || !subject || !html) {
+    if (!to || !subject || !rawHtml) {
       return jsonResponse(
         { message: "Destinatario, asunto y mensaje son obligatorios." },
+        400,
+      );
+    }
+
+    const attachments = Array.isArray(body.attachments)
+      ? body.attachments.filter(
+          (a) =>
+            a &&
+            typeof a.filename === "string" &&
+            a.filename.trim().length > 0 &&
+            typeof a.contentBase64 === "string" &&
+            a.contentBase64.length > 0,
+        )
+      : [];
+
+    if (attachments.length > 5) {
+      return jsonResponse(
+        { message: "Máximo 5 archivos adjuntos por correo." },
+        400,
+      );
+    }
+
+    const totalBytes = attachments.reduce(
+      (sum, att) => sum + Buffer.from(att.contentBase64, "base64").byteLength,
+      0,
+    );
+    if (totalBytes > 3 * 1024 * 1024) {
+      return jsonResponse(
+        { message: "El tamaño total de los adjuntos no puede superar 3 MB." },
         400,
       );
     }
@@ -410,6 +450,7 @@ export async function handleEmailRoute(
         subject,
         html,
         replyTo: currentSale.email,
+        attachments,
       });
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -425,9 +466,14 @@ export async function handleEmailRoute(
     const contactId = Number(body.contactId);
     if (Number.isInteger(contactId) && contactId > 0) {
       const db = getDb();
+      const attachmentNames =
+        attachments.length > 0
+          ? `Adjuntos: ${attachments.map((a) => a.filename).join(", ")}`
+          : "";
       const noteText = [
         `✉️ Correo enviado a ${to}`,
         `Asunto: ${subject}`,
+        attachmentNames,
         message ? `\n${message}` : "",
       ]
         .filter(Boolean)

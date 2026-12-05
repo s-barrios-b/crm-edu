@@ -33,12 +33,19 @@ export const TasksListByDueDate = ({
   const isMobile = useIsMobile();
   const translate = useTranslate();
 
-  const { data: tasks, isPending } = useGetList(
+  const TASKS_PAGE_LIMIT = 200;
+
+  const {
+    data: tasks,
+    total,
+    isPending,
+  } = useGetList(
     "tasks",
     {
-      pagination: { page: 1, perPage: 1000 },
+      pagination: { page: 1, perPage: TASKS_PAGE_LIMIT },
       sort: { field: "due_date", order: "ASC" },
       filter: {
+        "done_date@is": null,
         ...(filterByContact != null
           ? { contact_id: filterByContact }
           : { sales_id: identity?.id }),
@@ -133,6 +140,12 @@ export const TasksListByDueDate = ({
         showContact={showContact}
         isMobile={isMobile}
       />
+      {total != null && total > TASKS_PAGE_LIMIT && (
+        <p className="text-xs text-muted-foreground text-center pt-1">
+          Mostrando las {TASKS_PAGE_LIMIT} tareas pendientes más próximas de{" "}
+          {total}.
+        </p>
+      )}
     </div>
   );
 };

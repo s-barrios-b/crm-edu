@@ -197,7 +197,9 @@ export function isReadableResource(name: string): name is ReadableResource {
   return Object.prototype.hasOwnProperty.call(READABLE_RESOURCES, name);
 }
 
-export function getAllowedColumns(resource: ReadableResource): readonly string[] {
+export function getAllowedColumns(
+  resource: ReadableResource,
+): readonly string[] {
   return READABLE_RESOURCES[resource];
 }
 
@@ -459,6 +461,42 @@ export function buildUpdateQuery(
   values.push(id);
   return {
     text: `UPDATE public."${resource}" SET ${sets.join(", ")} WHERE "id" = $${values.length} RETURNING ${returning}`,
+    values,
+  };
+}
+
+export function buildUpdateManyQuery(
+  resource: ReadableResource,
+  ids: (string | number)[],
+  data: Record<string, unknown>,
+): { text: string; values: unknown[] } {
+  const allowed = READABLE_RESOURCES[resource] as readonly string[];
+  const sets: string[] = [];
+  const values: unknown[] = [];
+
+  for (const [key, rawVal] of Object.entries(data)) {
+    if (key === "id" || !allowed.includes(key) || rawVal === undefined) {
+      continue;
+    }
+    values.push(formatColumnValue(key, rawVal));
+    const cast = JSONB_COLUMNS.has(key)
+      ? "::jsonb"
+      : JSONB_ARRAY_COLUMNS.has(key)
+        ? "::jsonb[]"
+        : "";
+    sets.push(`"${key}" = $${values.length}${cast}`);
+  }
+
+  if (sets.length === 0) {
+    return {
+      text: `SELECT "id" FROM public."${resource}" WHERE "id" = ANY($1)`,
+      values: [ids],
+    };
+  }
+
+  values.push(ids);
+  return {
+    text: `UPDATE public."${resource}" SET ${sets.join(", ")} WHERE "id" = ANY($${values.length}) RETURNING "id"`,
     values,
   };
 }

@@ -11,9 +11,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
 import { Admin } from "@/components/admin/admin";
-import { ForgotPasswordPage } from "@/components/supabase/forgot-password-page";
-import { SetPasswordPage } from "@/components/supabase/set-password-page";
-import { OAuthConsentPage } from "@/components/supabase/oauth-consent-page";
+import { ForgotPasswordPage } from "../login/ForgotPasswordPage";
+import { SetPasswordPage } from "../login/SetPasswordPage";
 
 import companies from "../companies";
 import contacts from "../contacts";
@@ -236,8 +235,26 @@ const DesktopAdmin = (
     layout?: LayoutComponent;
   },
 ) => {
+  const queryClient = useMemo(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 30_000,
+            refetchOnWindowFocus: false,
+            retry: 1,
+          },
+          mutations: {
+            retry: 0,
+          },
+        },
+      }),
+    [],
+  );
+
   return (
     <Admin
+      queryClient={queryClient}
       layout={props.layout ?? Layout}
       dashboard={props.dashboard ?? Dashboard}
       {...props}
@@ -253,7 +270,6 @@ const DesktopAdmin = (
           path={ForgotPasswordPage.path}
           element={<ForgotPasswordPage />}
         />
-        <Route path={OAuthConsentPage.path} element={<OAuthConsentPage />} />
       </CustomRoutes>
 
       <CustomRoutes>
@@ -280,20 +296,32 @@ const MobileAdmin = (
     layout?: LayoutComponent;
   },
 ) => {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        gcTime: 1000 * 60 * 60 * 24, // 24 hours
-        networkMode: "offlineFirst",
-      },
-      mutations: {
-        networkMode: "offlineFirst",
-      },
-    },
-  });
-  const asyncStoragePersister = createAsyncStoragePersister({
-    storage: localStorage,
-  });
+  const queryClient = useMemo(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 30_000,
+            gcTime: 1000 * 60 * 60 * 24, // 24 hours
+            refetchOnWindowFocus: false,
+            retry: 1,
+            networkMode: "offlineFirst",
+          },
+          mutations: {
+            retry: 0,
+            networkMode: "offlineFirst",
+          },
+        },
+      }),
+    [],
+  );
+  const asyncStoragePersister = useMemo(
+    () =>
+      createAsyncStoragePersister({
+        storage: localStorage,
+      }),
+    [],
+  );
 
   return (
     <PersistQueryClientProvider
@@ -328,7 +356,6 @@ const MobileAdmin = (
             path={ForgotPasswordPage.path}
             element={<ForgotPasswordPage />}
           />
-          <Route path={OAuthConsentPage.path} element={<OAuthConsentPage />} />
         </CustomRoutes>
         <CustomRoutes>
           <Route

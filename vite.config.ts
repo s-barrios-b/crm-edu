@@ -64,7 +64,7 @@ export default defineConfig({
     preserveSymlinks: true,
     dedupe: ["react-router", "react-router-dom"],
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
 });
