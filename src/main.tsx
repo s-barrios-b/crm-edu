@@ -15,6 +15,20 @@ window.addEventListener("vite:preloadError", () => {
   }
 });
 
+// Ensure users immediately receive newly deployed bundles instead of stale PWA caches.
+if ("serviceWorker" in navigator) {
+  let reloadingForSwUpdate = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloadingForSwUpdate) return;
+    reloadingForSwUpdate = true;
+    window.location.reload();
+  });
+  navigator.serviceWorker
+    .getRegistrations()
+    .then((regs) => regs.forEach((reg) => reg.update().catch(() => undefined)))
+    .catch(() => undefined);
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

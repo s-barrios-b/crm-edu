@@ -63,6 +63,19 @@ import { NoteShowPage } from "../notes/NoteShowPage.tsx";
 
 const defaultStore = localStorageStore(undefined, "CRM");
 
+const UI_DEFAULTS_VERSION_KEY = "crm_edu.ui_defaults_version";
+const UI_DEFAULTS_VERSION = "2026-12-es-posgrados-v1";
+
+if (
+  typeof window !== "undefined" &&
+  window.localStorage &&
+  window.localStorage.getItem(UI_DEFAULTS_VERSION_KEY) !== UI_DEFAULTS_VERSION
+) {
+  defaultStore.removeItem("locale");
+  defaultStore.removeItem(CONFIGURATION_STORE_KEY);
+  window.localStorage.setItem(UI_DEFAULTS_VERSION_KEY, UI_DEFAULTS_VERSION);
+}
+
 export type CRMProps = {
   dataProvider?: CrmDataProvider;
   authProvider?: AuthProvider;
