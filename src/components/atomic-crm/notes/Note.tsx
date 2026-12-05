@@ -26,6 +26,8 @@ import {
 import { CompanyAvatar } from "../companies/CompanyAvatar";
 import { Markdown } from "../misc/Markdown";
 import { RelativeDate } from "../misc/RelativeDate";
+import { StageMilestoneBanner } from "../misc/StageMilestoneBanner";
+import { parseStageMilestone } from "../misc/stageMilestoneUtils";
 import { Status } from "../misc/Status";
 import type { ContactNote, DealNote } from "../types";
 import { NoteAttachments } from "./NoteAttachments";
@@ -226,8 +228,13 @@ export const Note = ({
         </Form>
       ) : (
         <div className="pt-2 text-sm max-w-150">
-          {note.text &&
-            (isCollapsedCompact ? (
+          {(() => {
+            const milestone = parseStageMilestone(note.text);
+            if (milestone) {
+              return <StageMilestoneBanner milestone={milestone} />;
+            }
+            if (!note.text) return null;
+            return isCollapsedCompact ? (
               <p ref={contentRef} className="line-clamp-2">
                 {note.text.replace(/\s+/g, " ").trim()}
               </p>
@@ -238,7 +245,8 @@ export const Note = ({
               >
                 <Markdown>{note.text}</Markdown>
               </div>
-            ))}
+            );
+          })()}
           {(isTruncated || (isCollapsedCompact && note.attachments)) && (
             <button
               onClick={(e) => {

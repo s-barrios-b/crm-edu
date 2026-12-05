@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import DOMPurify from "dompurify";
 import { useNotify, type Identifier } from "ra-core";
-import { FileText, Loader2, Paperclip, Save, Trash2 } from "lucide-react";
+import {
+  FileText,
+  Loader2,
+  Paperclip,
+  Save,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import type { Contact } from "../types";
 import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
@@ -295,6 +302,14 @@ export const ContactEmailDialog = ({
     }
   };
 
+  const activeStage = contact?.latest_deal_stage ?? null;
+  const recommendedTemplate = activeStage
+    ? templates.find((t) => t.stage === activeStage)
+    : undefined;
+  const activeStageLabel = activeStage
+    ? (findDealLabel(dealStages, activeStage) ?? activeStage)
+    : null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -306,6 +321,29 @@ export const ContactEmailDialog = ({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSendEmail} className="space-y-4">
+          {recommendedTemplate &&
+          String(recommendedTemplate.id) !== selectedTemplateId ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/[0.04] px-3 py-2 text-xs">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
+                <span>
+                  Etapa actual: <strong>{activeStageLabel}</strong> — plantilla
+                  sugerida: <strong>{recommendedTemplate.name}</strong>
+                </span>
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs cursor-pointer"
+                onClick={() =>
+                  handleSelectTemplate(String(recommendedTemplate.id))
+                }
+              >
+                Usar plantilla
+              </Button>
+            </div>
+          ) : null}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <Label

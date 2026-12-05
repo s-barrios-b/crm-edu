@@ -682,11 +682,40 @@ select
     (jsonb_path_query_array(co.phone_jsonb, '$[*]."number"'))::text as phone_fts,
     c.name as company_name,
     count(distinct t.id) filter (where t.done_date is null)::int as nb_tasks,
-    co.custom_values
+    co.custom_values,
+    ld.id as latest_deal_id,
+    ld.stage as latest_deal_stage,
+    ld.name as latest_deal_name,
+    coalesce(dc.nb_deals, 0)::int as nb_deals
 from public.contacts co
     left join public.tasks t on co.id = t.contact_id
     left join public.companies c on co.company_id = c.id
-group by co.id, c.name;
+    left join lateral (
+        select d.id, d.stage, d.name
+        from public.deals d
+        where d.contact_ids @> array[co.id]
+          and d.archived_at is null
+          and not exists (
+            select 1 from public.deletion_requests dr
+            where dr.entity_type = 'deals' and dr.entity_id = d.id and dr.status = 'pending'
+          )
+        order by
+          case when d.stage = 'perdido' then 1 else 0 end asc,
+          d.updated_at desc nulls last,
+          d.id desc
+        limit 1
+    ) ld on true
+    left join lateral (
+        select count(*)::int as nb_deals
+        from public.deals d
+        where d.contact_ids @> array[co.id]
+          and d.archived_at is null
+          and not exists (
+            select 1 from public.deletion_requests dr
+            where dr.entity_type = 'deals' and dr.entity_id = d.id and dr.status = 'pending'
+          )
+    ) dc on true
+group by co.id, c.name, ld.id, ld.stage, ld.name, dc.nb_deals;
 
 create or replace view public.init_state as
 select count(sub.id)::int as is_initialized

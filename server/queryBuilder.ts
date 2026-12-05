@@ -86,6 +86,10 @@ export const READABLE_RESOURCES = {
     "company_name",
     "nb_tasks",
     "custom_values",
+    "latest_deal_id",
+    "latest_deal_stage",
+    "latest_deal_name",
+    "nb_deals",
   ],
   contact_notes: [
     "id",

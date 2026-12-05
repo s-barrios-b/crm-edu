@@ -1,9 +1,10 @@
 import {
   ArrowLeft,
-  CircleDot,
   FileCheck2,
+  Flame,
   GraduationCap,
   History,
+  Kanban,
   ListChecks,
   Mail,
   Maximize2,
@@ -44,6 +45,7 @@ import { ContactStatusSelector } from "./ContactInputs";
 import { ContactIntegrationsActions } from "./ContactIntegrationsActions";
 import { ContactMergeButton } from "./ContactMergeButton";
 import { ContactPersonalInfo } from "./ContactPersonalInfo";
+import { ContactPipelineSection } from "./ContactPipelineSection";
 import { ExportVCardButton } from "./ExportVCardButton";
 import { TagsListEdit } from "./TagsListEdit";
 import { useTrackRecentContact } from "./useRecentContacts";
@@ -186,9 +188,16 @@ export const ContactDetailView = ({
         {/* Notion-style key/value properties */}
         <div className="rounded-lg border border-border/60 bg-muted/15 divide-y divide-border/50 text-sm">
           <PropertyRow
-            icon={<CircleDot className="h-4 w-4" />}
-            label={translate("resources.notes.fields.status")}
+            icon={<Kanban className="h-4 w-4" />}
+            label="Etapa del embudo"
           >
+            <ContactPipelineSection
+              contact={record}
+              onNavigateAway={mode === "peek" ? onClose : undefined}
+            />
+          </PropertyRow>
+
+          <PropertyRow icon={<Flame className="h-4 w-4" />} label="Temperatura">
             <div className="max-w-xs">
               <ContactStatusSelector />
             </div>

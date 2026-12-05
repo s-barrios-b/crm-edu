@@ -1,0 +1,313 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, Loader2, Plus, X } from "lucide-react";
+import {
+  useDataProvider,
+  useGetList,
+  useNotify,
+  type Identifier,
+} from "ra-core";
+import { useState } from "react";
+import { Link } from "react-router";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { findDealLabel } from "../deals/dealUtils";
+import { getStageBadgeClassName } from "../misc/stageMilestoneUtils";
+import { useConfigurationContext } from "../root/ConfigurationContext";
+import type { Contact, Deal } from "../types";
+
+export const ContactPipelineSection = ({
+  contact,
+  onNavigateAway,
+}: {
+  contact: Contact;
+  onNavigateAway?: () => void;
+}) => {
+  const { dealStages, dealCategories } = useConfigurationContext();
+  const dataProvider = useDataProvider();
+  const queryClient = useQueryClient();
+  const notify = useNotify();
+
+  const [updatingDealId, setUpdatingDealId] = useState<Identifier | null>(null);
+  const [creatingOpen, setCreatingOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  const defaultPrograma = String(
+    contact.custom_values?.programa_posgrado ||
+      contact.custom_values?.nivel_posgrado ||
+      "Posgrado CUC",
+  );
+  const defaultName = `${defaultPrograma} — ${[
+    contact.first_name,
+    contact.last_name,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .trim()}`;
+
+  const [newDealName, setNewDealName] = useState(defaultName);
+  const [newDealStage, setNewDealStage] = useState(
+    dealStages[0]?.value ?? "interesado",
+  );
+  const [newDealCategory, setNewDealCategory] = useState(
+    dealCategories[0]?.value ?? "maestria",
+  );
+
+  const {
+    data: deals = [],
+    isPending,
+    refetch,
+  } = useGetList<Deal>("deals", {
+    filter: {
+      "contact_ids@cs": `{${contact.id}}`,
+      "archived_at@is": null,
+    },
+    sort: { field: "updated_at", order: "DESC" },
+    pagination: { page: 1, perPage: 20 },
+  });
+
+  const invalidateRelated = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["deals"] }),
+      queryClient.invalidateQueries({ queryKey: ["contacts"] }),
+      queryClient.invalidateQueries({ queryKey: ["contact_notes"] }),
+      queryClient.invalidateQueries({ queryKey: ["deal_notes"] }),
+      queryClient.invalidateQueries({ queryKey: ["activity_log"] }),
+      refetch(),
+    ]);
+  };
+
+  const handleStageChange = async (deal: Deal, nextStage: string) => {
+    if (deal.stage === nextStage) return;
+    setUpdatingDealId(deal.id);
+    try {
+      await dataProvider.update("deals", {
+        id: deal.id,
+        data: { stage: nextStage },
+        previousData: deal,
+      });
+      await invalidateRelated();
+      const stageLabel = findDealLabel(dealStages, nextStage) ?? nextStage;
+      notify(
+        `Etapa actualizada a "${stageLabel}" — hito registrado en Actividades.`,
+        { type: "success" },
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error
+          ? err.message
+          : "No se pudo actualizar la etapa del embudo.",
+        { type: "error" },
+      );
+    } finally {
+      setUpdatingDealId(null);
+    }
+  };
+
+  const handleCreateDeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newDealName.trim()) return;
+    setCreating(true);
+    try {
+      const cohorte = String(contact.custom_values?.cohorte || "").trim();
+      const programa = String(
+        contact.custom_values?.programa_posgrado || "",
+      ).trim();
+
+      await dataProvider.create("deals", {
+        data: {
+          name: newDealName.trim(),
+          company_id: contact.company_id ?? null,
+          contact_ids: [contact.id],
+          categories: [newDealCategory],
+          stage: newDealStage,
+          sales_id: contact.sales_id,
+          custom_values: {
+            ...(programa ? { programa_negocio: programa } : {}),
+            ...(cohorte ? { cohorte_negocio: cohorte } : {}),
+          },
+        },
+      });
+      await invalidateRelated();
+      setCreatingOpen(false);
+      notify("Postulación creada y agregada al embudo.", { type: "success" });
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "No se pudo crear la postulación.",
+        { type: "error" },
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  if (isPending) {
+    return (
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground py-1">
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        Cargando postulaciones...
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {deals.length === 0 && !creatingOpen ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            Sin postulación activa en el embudo
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs cursor-pointer"
+            onClick={() => {
+              setNewDealName(defaultName);
+              setCreatingOpen(true);
+            }}
+          >
+            <Plus className="h-3.5 w-3.5 mr-1" />
+            Nueva postulación
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {deals.map((deal) => {
+            const isUpdating = updatingDealId === deal.id;
+            return (
+              <div
+                key={deal.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-background px-2.5 py-1.5"
+              >
+                <Link
+                  to={`/deals/${deal.id}/show`}
+                  onClick={onNavigateAway}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium hover:underline min-w-0 truncate max-w-[260px]"
+                  title={deal.name}
+                >
+                  <span className="truncate">{deal.name}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+                </Link>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isUpdating ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                  ) : null}
+                  <select
+                    aria-label={`Etapa de ${deal.name}`}
+                    disabled={isUpdating}
+                    value={deal.stage}
+                    onChange={(e) => handleStageChange(deal, e.target.value)}
+                    className={`h-7 rounded-md border px-2 text-xs font-semibold cursor-pointer focus:outline-none ${getStageBadgeClassName(deal.stage)}`}
+                  >
+                    {dealStages.map((st) => (
+                      <option
+                        key={st.value}
+                        value={st.value}
+                        className="bg-background text-foreground font-normal"
+                      >
+                        {st.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            );
+          })}
+
+          {!creatingOpen ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              onClick={() => {
+                setNewDealName(defaultName);
+                setCreatingOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5 mr-1" />
+              Nueva postulación
+            </Button>
+          ) : null}
+        </div>
+      )}
+
+      {creatingOpen ? (
+        <form
+          onSubmit={handleCreateDeal}
+          className="rounded-md border border-border bg-background p-2.5 space-y-2"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold">
+              Nueva postulación en el embudo
+            </span>
+            <button
+              type="button"
+              onClick={() => setCreatingOpen(false)}
+              className="text-muted-foreground hover:text-foreground cursor-pointer"
+              aria-label="Cancelar"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <Input
+            value={newDealName}
+            onChange={(e) => setNewDealName(e.target.value)}
+            placeholder="Nombre de la postulación / programa"
+            className="h-8 text-xs"
+            required
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select
+              value={newDealStage}
+              onChange={(e) => setNewDealStage(e.target.value)}
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            >
+              {dealStages.map((st) => (
+                <option key={st.value} value={st.value}>
+                  Etapa: {st.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={newDealCategory}
+              onChange={(e) => setNewDealCategory(e.target.value)}
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            >
+              {dealCategories.map((cat) => (
+                <option key={cat.value} value={cat.value}>
+                  Nivel: {cat.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => setCreatingOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              className="h-7 text-xs"
+              disabled={creating}
+            >
+              {creating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+              ) : (
+                <Plus className="h-3.5 w-3.5 mr-1" />
+              )}
+              Crear postulación
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </div>
+  );
+};

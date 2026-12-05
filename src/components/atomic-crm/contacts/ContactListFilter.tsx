@@ -1,5 +1,5 @@
 import { endOfYesterday, startOfMonth, startOfWeek, subMonths } from "date-fns";
-import { CheckSquare, Clock, Tag, TrendingUp, Users } from "lucide-react";
+import { CheckSquare, Clock, Flame, Kanban, Tag, Users } from "lucide-react";
 import {
   useGetIdentity,
   useGetList,
@@ -18,7 +18,7 @@ import { ActiveFilterButton } from "../misc/ActiveFilterButton";
 import { AccountManagerFilter } from "../sales/AccountManagerInput";
 
 export const ContactListFilter = () => {
-  const { noteStatuses } = useConfigurationContext();
+  const { dealStages, noteStatuses } = useConfigurationContext();
   const isMobile = useIsMobile();
   const { identity } = useGetIdentity();
   const translate = useTranslate();
@@ -90,10 +90,19 @@ export const ContactListFilter = () => {
         />
       </FilterCategory>
 
-      <FilterCategory
-        label="resources.notes.fields.status"
-        icon={<TrendingUp />}
-      >
+      <FilterCategory label="Etapa del embudo" icon={<Kanban />}>
+        {dealStages.map((stage) => (
+          <ToggleFilterButton
+            key={stage.value}
+            className="w-auto md:w-full justify-between h-10 md:h-8"
+            label={stage.label}
+            value={{ latest_deal_stage: stage.value }}
+            size={isMobile ? "lg" : undefined}
+          />
+        ))}
+      </FilterCategory>
+
+      <FilterCategory label="Temperatura" icon={<Flame />}>
         {noteStatuses.map((status) => (
           <ToggleFilterButton
             key={status.value}
@@ -164,7 +173,7 @@ export const ContactListFilter = () => {
 };
 
 export const ContactListFilterSummary = () => {
-  const { noteStatuses } = useConfigurationContext();
+  const { dealStages, noteStatuses } = useConfigurationContext();
   const { identity } = useGetIdentity();
   const { data } = useGetList("tags", {
     pagination: { page: 1, perPage: 10 },
@@ -221,6 +230,15 @@ export const ContactListFilterSummary = () => {
           "last_seen@lte": subMonths(startOfMonth(new Date()), 1).toISOString(),
         }}
       />
+
+      {dealStages.map((stage) => (
+        <ActiveFilterButton
+          key={stage.value}
+          className="w-auto justify-between h-8"
+          label={stage.label}
+          value={{ latest_deal_stage: stage.value }}
+        />
+      ))}
 
       {noteStatuses.map((status) => (
         <ActiveFilterButton

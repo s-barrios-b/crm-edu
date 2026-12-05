@@ -104,6 +104,10 @@ export type Contact = {
   nb_tasks?: number;
   company_name?: string;
   custom_values?: Record<string, string | number | boolean | null>;
+  latest_deal_id?: Identifier | null;
+  latest_deal_stage?: string | null;
+  latest_deal_name?: string | null;
+  nb_deals?: number;
 } & Pick<RaRecord, "id">;
 
 export type ContactNote = {

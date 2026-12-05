@@ -1,5 +1,7 @@
 import { type ReactNode } from "react";
 import { Link } from "react-router";
+import { StageMilestoneBanner } from "../misc/StageMilestoneBanner";
+import { parseStageMilestone } from "../misc/stageMilestoneUtils";
 
 type ActivityLogNoteProps = {
   header: ReactNode;
@@ -12,9 +14,12 @@ export function ActivityLogNote({ header, text, link }: ActivityLogNoteProps) {
     return null;
   }
 
+  const milestone = parseStageMilestone(text);
   const plainText = text.replace(/\s+/g, " ").trim();
 
-  const textElement = (
+  const bodyElement = milestone ? (
+    <StageMilestoneBanner milestone={milestone} compact />
+  ) : (
     <p className="text-sm line-clamp-3 overflow-hidden break-words [overflow-wrap:anywhere]">
       {plainText}
     </p>
@@ -30,12 +35,12 @@ export function ActivityLogNote({ header, text, link }: ActivityLogNoteProps) {
           {link !== false ? (
             <Link
               to={link}
-              className="hover:bg-muted rounded transition-colors"
+              className="block hover:opacity-90 rounded transition-opacity"
             >
-              {textElement}
+              {bodyElement}
             </Link>
           ) : (
-            textElement
+            bodyElement
           )}
         </div>
       </div>

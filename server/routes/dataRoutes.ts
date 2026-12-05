@@ -23,6 +23,95 @@ import {
 const MAX_LIST_PER_PAGE = 500;
 const MAX_BATCH_IDS = 200;
 
+const DEAL_STAGE_LABELS: Record<string, string> = {
+  interesado: "Interesado",
+  contactado: "Contactado",
+  entrevista: "Entrevista / Cita",
+  postulado: "Postulado / Documentación",
+  inscrito: "Inscrito / Admitido",
+  matriculado: "Matriculado",
+  perdido: "Perdido / No interesado",
+};
+
+function formatStageLabel(stage: string): string {
+  return DEAL_STAGE_LABELS[stage] ?? stage;
+}
+
+async function recordDealStageMilestone(
+  db: Pool,
+  params: {
+    salesId: number;
+    dealId: number | string;
+    dealName: string;
+    contactIds: unknown;
+    fromStage?: string | null;
+    toStage: string;
+    kind: "stage_change" | "new_deal";
+  },
+): Promise<void> {
+  const { salesId, dealId, dealName, contactIds, fromStage, toStage, kind } =
+    params;
+  const toLabel = formatStageLabel(toStage);
+  const fromLabel = fromStage ? formatStageLabel(fromStage) : null;
+
+  const milestoneText =
+    kind === "stage_change" && fromLabel
+      ? `🎯 [CAMBIO DE ETAPA] ${dealName} | ${fromLabel} → ${toLabel}`
+      : `🎯 [NUEVA POSTULACIÓN] ${dealName} | Etapa inicial: ${toLabel}`;
+
+  const noteStatus =
+    toStage === "matriculado"
+      ? "in-contract"
+      : toStage === "perdido"
+        ? "cold"
+        : "warm";
+
+  const linkedContacts = Array.isArray(contactIds)
+    ? contactIds
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    : [];
+
+  for (const contactId of linkedContacts) {
+    await db.query(
+      `INSERT INTO public.contact_notes (contact_id, text, date, sales_id, status)
+       VALUES ($1, $2, now(), $3, $4)`,
+      [contactId, milestoneText, salesId, noteStatus],
+    );
+    await recordAuditLog(db, {
+      salesId,
+      entityType: "contacts",
+      entityId: contactId,
+      action: kind === "stage_change" ? "stage_changed" : "deal_created",
+      changes: {
+        deal_id: dealId,
+        deal_name: dealName,
+        from_stage: fromStage ?? null,
+        to_stage: toStage,
+      },
+    });
+  }
+
+  if (kind === "stage_change") {
+    await db.query(
+      `INSERT INTO public.deal_notes (deal_id, text, date, sales_id)
+       VALUES ($1, $2, now(), $3)`,
+      [dealId, milestoneText, salesId],
+    );
+    await recordAuditLog(db, {
+      salesId,
+      entityType: "deals",
+      entityId: dealId,
+      action: "stage_changed",
+      changes: {
+        deal_name: dealName,
+        from_stage: fromStage ?? null,
+        to_stage: toStage,
+      },
+    });
+  }
+}
+
 async function cleanupOrphanedNoteAttachments(
   db: Pool,
   attachments: unknown,
@@ -360,6 +449,20 @@ export async function handleDataRoute(
         action: "create",
         changes: { fields: Object.keys(data) },
       });
+      if (
+        resource === "deals" &&
+        typeof rows[0].stage === "string" &&
+        rows[0].stage
+      ) {
+        await recordDealStageMilestone(db, {
+          salesId: currentSale.id,
+          dealId: rows[0].id,
+          dealName: String(rows[0].name || "Postulación"),
+          contactIds: rows[0].contact_ids,
+          toStage: rows[0].stage,
+          kind: "new_deal",
+        });
+      }
     }
     return jsonResponse({ data: rows[0] }, 201);
   }
@@ -368,6 +471,26 @@ export async function handleDataRoute(
   if (actionOrId && req.method === "PATCH") {
     const body = (await req.json()) as { data?: Record<string, unknown> };
     const patchData = body.data ?? {};
+
+    let previousDeal: {
+      id: number;
+      name: string;
+      stage: string;
+      contact_ids: number[] | null;
+    } | null = null;
+    if (resource === "deals" && typeof patchData.stage === "string") {
+      const { rows: prevRows } = await db.query<{
+        id: number;
+        name: string;
+        stage: string;
+        contact_ids: number[] | null;
+      }>(
+        `SELECT id, name, stage, contact_ids FROM public.deals WHERE id = $1 LIMIT 1`,
+        [actionOrId],
+      );
+      previousDeal = prevRows[0] ?? null;
+    }
+
     const { text, values } = buildUpdateQuery(resource, actionOrId, patchData);
     const { rows } = await db.query(text, values);
     if (!rows[0]) {
@@ -380,6 +503,24 @@ export async function handleDataRoute(
       action: "update",
       changes: { fields: Object.keys(patchData) },
     });
+
+    if (
+      resource === "deals" &&
+      previousDeal &&
+      typeof rows[0].stage === "string" &&
+      previousDeal.stage !== rows[0].stage
+    ) {
+      await recordDealStageMilestone(db, {
+        salesId: currentSale.id,
+        dealId: rows[0].id,
+        dealName: String(rows[0].name || previousDeal.name || "Postulación"),
+        contactIds: rows[0].contact_ids ?? previousDeal.contact_ids,
+        fromStage: previousDeal.stage,
+        toStage: rows[0].stage,
+        kind: "stage_change",
+      });
+    }
+
     return jsonResponse({ data: rows[0] });
   }
 

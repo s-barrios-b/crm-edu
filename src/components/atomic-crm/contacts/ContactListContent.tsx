@@ -18,6 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Mail, Maximize2, Phone, RotateCcw } from "lucide-react";
 
+import { findDealLabel } from "../deals/dealUtils";
+import { getStageBadgeClassName } from "../misc/stageMilestoneUtils";
 import { Status } from "../misc/Status";
 import { formatRelativeDate } from "../misc/RelativeDate";
 import { useConfigurationContext } from "../root/ConfigurationContext";
@@ -115,13 +117,16 @@ export const ContactListContent = ({
                 aria-label="Seleccionar todos"
               />
             </th>
-            <th className="px-3 py-2.5 min-w-[220px]">Contacto</th>
-            <th className="px-3 py-2.5 min-w-[190px]">Correo / Teléfono</th>
-            <th className="px-3 py-2.5 min-w-[180px]">Programa / Cohorte</th>
-            <th className="px-3 py-2.5 min-w-[140px]">Institución</th>
-            <th className="px-3 py-2.5 min-w-[150px]">Estado / Etiquetas</th>
+            <th className="px-3 py-2.5 min-w-[210px]">Contacto</th>
+            <th className="px-3 py-2.5 min-w-[165px]">Etapa del embudo</th>
+            <th className="px-3 py-2.5 min-w-[185px]">Correo / Teléfono</th>
+            <th className="px-3 py-2.5 min-w-[175px]">Programa / Cohorte</th>
+            <th className="px-3 py-2.5 min-w-[130px]">Institución</th>
+            <th className="px-3 py-2.5 min-w-[140px]">
+              Temperatura / Etiquetas
+            </th>
             <th className="px-3 py-2.5 text-center w-20">Tareas</th>
-            <th className="px-3 py-2.5 text-right min-w-[130px]">
+            <th className="px-3 py-2.5 text-right min-w-[125px]">
               Última actividad
             </th>
           </tr>
@@ -154,11 +159,16 @@ const ContactTableRow = ({
   const navigate = useNavigate();
   const [locale = "es"] = useLocaleState();
   const { selectedIds } = useListContext<Contact>();
-  const { noteStatuses } = useConfigurationContext();
+  const { dealStages, noteStatuses } = useConfigurationContext();
 
   const lastActivity = contact.last_seen
     ? formatRelativeDate(contact.last_seen, locale)
     : null;
+  const stageLabel = contact.latest_deal_stage
+    ? (findDealLabel(dealStages, contact.latest_deal_stage) ??
+      contact.latest_deal_stage)
+    : null;
+  const extraDealsCount = Math.max(0, (contact.nb_deals ?? 0) - 1);
   const primaryEmail = contact.email_jsonb?.[0]?.email || "";
   const primaryPhone = contact.phone_jsonb?.[0]?.number || "";
   const programa = String(
@@ -210,12 +220,34 @@ const ContactTableRow = ({
               </span>
             </div>
             {contact.title ? (
-              <p className="text-xs text-muted-foreground truncate max-w-[220px]">
+              <p className="text-xs text-muted-foreground truncate max-w-[210px]">
                 {contact.title}
               </p>
             ) : null}
           </div>
         </div>
+      </td>
+
+      <td className="px-3 py-2.5">
+        {stageLabel ? (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span
+              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${getStageBadgeClassName(contact.latest_deal_stage)}`}
+              title={contact.latest_deal_name ?? stageLabel}
+            >
+              {stageLabel}
+            </span>
+            {extraDealsCount > 0 ? (
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                +{extraDealsCount}
+              </Badge>
+            ) : null}
+          </div>
+        ) : (
+          <span className="inline-flex items-center rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground">
+            Sin postulación
+          </span>
+        )}
       </td>
 
       <td className="px-3 py-2.5">
