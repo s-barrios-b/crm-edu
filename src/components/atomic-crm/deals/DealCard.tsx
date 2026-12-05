@@ -1,7 +1,6 @@
 import { Draggable } from "@hello-pangea/dnd";
 import { useRedirect, RecordContextProvider } from "ra-core";
 import { ReferenceField } from "@/components/admin/reference-field";
-import { NumberField } from "@/components/admin/number-field";
 import { Card, CardContent } from "@/components/ui/card";
 
 import { CompanyAvatar } from "../companies/CompanyAvatar";
@@ -30,13 +29,16 @@ export const DealCardContent = ({
   snapshot?: any;
   deal: Deal;
 }) => {
-  const { dealCategories, currency } = useConfigurationContext();
+  const { dealCategories } = useConfigurationContext();
   const redirect = useRedirect();
   const handleClick = () => {
     redirect(`/deals/${deal.id}/show`, undefined, undefined, undefined, {
       _scrollToTop: false,
     });
   };
+  const categoriesLabel = formatDealCategories(dealCategories, deal.categories);
+  const cohorte = String(deal.custom_values?.cohorte_negocio || "").trim();
+  const subtitle = [categoriesLabel, cohorte].filter(Boolean).join(" · ");
 
   return (
     <div
@@ -73,20 +75,9 @@ export const DealCardContent = ({
                 <CompanyAvatar width={20} height={20} />
               </ReferenceField>
             </div>
-            <p className="text-xs text-muted-foreground">
-              <NumberField
-                source="amount"
-                options={{
-                  notation: "compact",
-                  style: "currency",
-                  currency,
-                  currencyDisplay: "narrowSymbol",
-                  minimumSignificantDigits: 3,
-                }}
-              />
-              {deal.amount != null && deal.categories?.length ? ", " : ""}
-              {formatDealCategories(dealCategories, deal.categories)}
-            </p>
+            {subtitle ? (
+              <p className="text-xs text-muted-foreground">{subtitle}</p>
+            ) : null}
           </CardContent>
         </Card>
       </RecordContextProvider>

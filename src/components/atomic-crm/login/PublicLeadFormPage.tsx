@@ -14,16 +14,8 @@ interface LeadOptions {
 }
 
 const FALLBACK_OPTIONS: LeadOptions = {
-  niveles: ["Maestría", "Doctorado", "Especialización", "Educación Continua"],
-  programas: [
-    "Maestría en Administración",
-    "Maestría en Educación",
-    "Maestría en Ingeniería",
-    "Doctorado en Administración",
-    "Doctorado en Educación",
-    "Doctorado en Ingeniería",
-    "Otro",
-  ],
+  niveles: ["Maestría", "Doctorado"],
+  programas: ["Maestría en Educación", "Doctorado en Educación"],
   modalidades: ["Presencial", "Virtual", "Híbrida"],
 };
 

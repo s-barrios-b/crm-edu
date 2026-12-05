@@ -8,22 +8,9 @@ const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
 const rateLimitBuckets = new Map<string, number[]>();
 
-const DEFAULT_NIVELES = [
-  "Maestría",
-  "Doctorado",
-  "Especialización",
-  "Educación Continua",
-];
+const DEFAULT_NIVELES = ["Maestría", "Doctorado"];
 
-const DEFAULT_PROGRAMAS = [
-  "Maestría en Administración",
-  "Maestría en Educación",
-  "Maestría en Ingeniería",
-  "Doctorado en Administración",
-  "Doctorado en Educación",
-  "Doctorado en Ingeniería",
-  "Otro",
-];
+const DEFAULT_PROGRAMAS = ["Maestría en Educación", "Doctorado en Educación"];
 
 const DEFAULT_MODALIDADES = ["Presencial", "Virtual", "Híbrida"];
 

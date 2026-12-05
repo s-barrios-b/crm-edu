@@ -4,6 +4,7 @@ import {
   useDataProvider,
   useGetList,
   useNotify,
+  useRefresh,
   type Identifier,
 } from "ra-core";
 import { useState } from "react";
@@ -26,6 +27,7 @@ export const ContactPipelineSection = ({
   const dataProvider = useDataProvider();
   const queryClient = useQueryClient();
   const notify = useNotify();
+  const refresh = useRefresh();
 
   const [updatingDealId, setUpdatingDealId] = useState<Identifier | null>(null);
   const [creatingOpen, setCreatingOpen] = useState(false);
@@ -67,13 +69,33 @@ export const ContactPipelineSection = ({
 
   const invalidateRelated = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["deals"] }),
-      queryClient.invalidateQueries({ queryKey: ["contacts"] }),
-      queryClient.invalidateQueries({ queryKey: ["contact_notes"] }),
-      queryClient.invalidateQueries({ queryKey: ["deal_notes"] }),
-      queryClient.invalidateQueries({ queryKey: ["activity_log"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["deals"],
+        refetchType: "all",
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["contacts"],
+        refetchType: "all",
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["contacts_summary"],
+        refetchType: "all",
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["contact_notes"],
+        refetchType: "all",
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["deal_notes"],
+        refetchType: "all",
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["activity_log"],
+        refetchType: "all",
+      }),
       refetch(),
     ]);
+    refresh();
   };
 
   const handleStageChange = async (deal: Deal, nextStage: string) => {

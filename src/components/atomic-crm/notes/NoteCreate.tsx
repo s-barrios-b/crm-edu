@@ -11,7 +11,7 @@ import {
   type Identifier,
   type RaRecord,
 } from "ra-core";
-import { useFormContext } from "react-hook-form";
+import { useFormContext, useWatch } from "react-hook-form";
 import { SaveButton } from "@/components/admin/form";
 import { cn } from "@/lib/utils";
 
@@ -65,8 +65,13 @@ const NoteCreateButton = ({
   const notify = useNotify();
   const translate = useTranslate();
   const { identity } = useGetIdentity();
-  const { reset } = useFormContext();
+  const { control, reset } = useFormContext();
   const { refetch } = useListContext();
+  const watchedText = useWatch({ control, name: "text" });
+  const watchedAttachments = useWatch({ control, name: "attachments" });
+  const hasContent =
+    (typeof watchedText === "string" && watchedText.trim().length > 0) ||
+    (Array.isArray(watchedAttachments) && watchedAttachments.length > 0);
 
   if (!record || !identity) return null;
 
@@ -108,6 +113,7 @@ const NoteCreateButton = ({
     <div className="flex justify-end">
       <SaveButton
         type="button"
+        disabled={!hasContent}
         label={translate("resources.notes.action.add_this")}
         transform={(data) => ({
           ...data,

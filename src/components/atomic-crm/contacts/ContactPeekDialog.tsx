@@ -20,6 +20,7 @@ export const ContactPeekDialog = ({
     >
       <DialogContent
         showCloseButton={false}
+        initialFocus={false}
         className="sm:max-w-4xl w-[94vw] h-[86vh] max-h-[86vh] p-0 gap-0 overflow-hidden flex flex-col rounded-2xl shadow-2xl"
       >
         {contactId != null ? (

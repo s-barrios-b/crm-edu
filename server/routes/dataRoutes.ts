@@ -470,7 +470,11 @@ export async function handleDataRoute(
   // PATCH /api/data/:resource/:id (update)
   if (actionOrId && req.method === "PATCH") {
     const body = (await req.json()) as { data?: Record<string, unknown> };
-    const patchData = body.data ?? {};
+    const patchData = { ...(body.data ?? {}) };
+
+    if (resource === "deals") {
+      patchData.updated_at = new Date().toISOString();
+    }
 
     let previousDeal: {
       id: number;
@@ -510,11 +514,15 @@ export async function handleDataRoute(
       typeof rows[0].stage === "string" &&
       previousDeal.stage !== rows[0].stage
     ) {
+      const resolvedContactIds =
+        Array.isArray(rows[0].contact_ids) && rows[0].contact_ids.length > 0
+          ? rows[0].contact_ids
+          : previousDeal.contact_ids;
       await recordDealStageMilestone(db, {
         salesId: currentSale.id,
         dealId: rows[0].id,
         dealName: String(rows[0].name || previousDeal.name || "Postulación"),
-        contactIds: rows[0].contact_ids ?? previousDeal.contact_ids,
+        contactIds: resolvedContactIds,
         fromStage: previousDeal.stage,
         toStage: rows[0].stage,
         kind: "stage_change",

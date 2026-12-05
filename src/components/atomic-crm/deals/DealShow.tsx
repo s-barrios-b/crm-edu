@@ -57,7 +57,7 @@ export const DealShow = ({ open, id }: { open: boolean; id?: string }) => {
 
 const DealShowContent = () => {
   const translate = useTranslate();
-  const { dealStages, dealCategories, currency } = useConfigurationContext();
+  const { dealStages, dealCategories } = useConfigurationContext();
   const record = useRecordContext<Deal>();
   if (!record) return null;
   const closingDate = record.expected_closing_date;
@@ -113,23 +113,6 @@ const DealShowContent = () => {
                 ) : null}
               </div>
             </div>
-
-            {record.amount != null && (
-              <div className="flex flex-col mr-10">
-                <span className="text-xs text-muted-foreground tracking-wide">
-                  {translate("resources.deals.fields.amount")}
-                </span>
-                <span className="text-sm">
-                  {record.amount.toLocaleString("en-US", {
-                    notation: "compact",
-                    style: "currency",
-                    currency,
-                    currencyDisplay: "narrowSymbol",
-                    minimumSignificantDigits: 3,
-                  })}
-                </span>
-              </div>
-            )}
 
             {!!record.categories?.length && (
               <div className="flex flex-col mr-10">

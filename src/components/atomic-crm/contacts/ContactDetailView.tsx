@@ -143,7 +143,7 @@ export const ContactDetailView = ({
       </div>
 
       {/* Scrollable Notion-style body */}
-      <div className="flex-1 overflow-y-auto px-6 sm:px-10 py-6 space-y-6">
+      <div className="flex-1 overflow-y-auto smooth-scrollbar px-6 sm:px-10 py-6 space-y-6">
         {/* Title & identity */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">

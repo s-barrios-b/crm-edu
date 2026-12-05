@@ -1,4 +1,5 @@
 import { DragDropContext, type OnDragEndResponder } from "@hello-pangea/dnd";
+import { useQueryClient } from "@tanstack/react-query";
 import isEqual from "lodash/isEqual";
 import { useDataProvider, useListContext, type DataProvider } from "ra-core";
 import { useEffect, useState } from "react";
@@ -13,6 +14,7 @@ export const DealListContent = () => {
   const { dealStages } = useConfigurationContext();
   const { data: unorderedDeals, isPending, refetch } = useListContext<Deal>();
   const dataProvider = useDataProvider();
+  const queryClient = useQueryClient();
 
   const [dealsByStage, setDealsByStage] = useState<DealsByStage>(
     getDealsByStage([], dealStages),
@@ -65,9 +67,17 @@ export const DealListContent = () => {
     );
 
     // persist the changes
-    updateDealStage(sourceDeal, destinationDeal, dataProvider).then(() => {
-      refetch();
-    });
+    updateDealStage(sourceDeal, destinationDeal, dataProvider).then(
+      async () => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["contacts"] }),
+          queryClient.invalidateQueries({ queryKey: ["contacts_summary"] }),
+          queryClient.invalidateQueries({ queryKey: ["contact_notes"] }),
+          queryClient.invalidateQueries({ queryKey: ["activity_log"] }),
+        ]);
+        refetch();
+      },
+    );
   };
 
   return (

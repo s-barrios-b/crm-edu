@@ -106,7 +106,7 @@ import { NoteShowPage } from "../notes/NoteShowPage.tsx";
 const defaultStore = localStorageStore(undefined, "CRM");
 
 const UI_DEFAULTS_VERSION_KEY = "crm_edu.ui_defaults_version";
-const UI_DEFAULTS_VERSION = "2026-12-es-posgrados-v2";
+const UI_DEFAULTS_VERSION = "2026-12-es-posgrados-v3";
 
 if (
   typeof window !== "undefined" &&

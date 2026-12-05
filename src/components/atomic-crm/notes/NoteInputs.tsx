@@ -16,7 +16,6 @@ import { AttachmentField } from "./AttachmentField";
 import { foreignKeyMapping } from "./foreignKeyMapping";
 import { AutocompleteInput, ReferenceInput } from "@/components/admin";
 import { contactOptionText } from "../misc/ContactOption";
-import { validateNoteOrAttachmentRequired } from "./noteModel";
 
 export const NoteInputs = ({
   defaultStatus,
@@ -102,12 +101,11 @@ export const NoteInputs = ({
         placeholder={translate("resources.notes.inputs.add_note")}
         rows={2}
         inputClassName={cn(
-          "transition-[min-height] duration-300 ease-in-out",
-          isExpanded && "min-h-[20rem]",
+          "transition-[min-height] duration-200 ease-in-out focus-visible:ring-1 focus-visible:ring-muted-foreground/40 focus-visible:border-muted-foreground/50",
+          isExpanded && "min-h-[6.5rem]",
         )}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
-        validate={validateNoteOrAttachmentRequired}
       />
 
       {selectReference && reference && (

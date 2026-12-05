@@ -39,9 +39,6 @@ export const defaultDealPipelineStatuses = ["matriculado"];
 export const defaultDealCategories = [
   { value: "maestria", label: "Maestría" },
   { value: "doctorado", label: "Doctorado" },
-  { value: "especializacion", label: "Especialización" },
-  { value: "educacion-continua", label: "Educación Continua" },
-  { value: "otro", label: "Otro" },
 ];
 
 export const defaultNoteStatuses = [

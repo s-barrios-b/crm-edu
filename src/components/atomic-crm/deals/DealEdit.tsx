@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   EditBase,
   Form,
@@ -22,6 +23,7 @@ import { DealInputs } from "./DealInputs";
 export const DealEdit = ({ open, id }: { open: boolean; id?: string }) => {
   const redirect = useRedirect();
   const notify = useNotify();
+  const queryClient = useQueryClient();
 
   const handleClose = () => {
     redirect("/deals", undefined, undefined, undefined, {
@@ -31,13 +33,27 @@ export const DealEdit = ({ open, id }: { open: boolean; id?: string }) => {
 
   return (
     <Dialog open={open} onOpenChange={() => handleClose()}>
-      <DialogContent className="lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0">
+      <DialogContent className="lg:max-w-4xl overflow-y-auto smooth-scrollbar max-h-9/10 top-1/20 translate-y-0">
         {id ? (
           <EditBase
             id={id}
             mutationMode="pessimistic"
             mutationOptions={{
-              onSuccess: () => {
+              onSuccess: async () => {
+                await Promise.all([
+                  queryClient.invalidateQueries({ queryKey: ["deals"] }),
+                  queryClient.invalidateQueries({ queryKey: ["contacts"] }),
+                  queryClient.invalidateQueries({
+                    queryKey: ["contacts_summary"],
+                  }),
+                  queryClient.invalidateQueries({
+                    queryKey: ["contact_notes"],
+                  }),
+                  queryClient.invalidateQueries({ queryKey: ["deal_notes"] }),
+                  queryClient.invalidateQueries({
+                    queryKey: ["activity_log"],
+                  }),
+                ]);
                 notify("resources.deals.updated", {});
                 redirect(`/deals/${id}/show`, undefined, undefined, undefined, {
                   _scrollToTop: false,
@@ -45,17 +61,29 @@ export const DealEdit = ({ open, id }: { open: boolean; id?: string }) => {
               },
             }}
           >
-            <EditHeader />
-            <Form>
-              <DealInputs />
-              <FormToolbar />
-            </Form>
+            <DealEditContent />
           </EditBase>
         ) : null}
       </DialogContent>
     </Dialog>
   );
 };
+
+function DealEditContent() {
+  const { record, isPending } = useEditContext<Deal>();
+  if (isPending || !record) {
+    return null;
+  }
+  return (
+    <>
+      <EditHeader />
+      <Form key={record.id}>
+        <DealInputs />
+        <FormToolbar />
+      </Form>
+    </>
+  );
+}
 
 function EditHeader() {
   const translate = useTranslate();

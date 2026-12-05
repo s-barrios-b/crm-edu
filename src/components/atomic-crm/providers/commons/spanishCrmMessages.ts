@@ -432,8 +432,8 @@ export const spanishCrmMessages = {
       load_more: "Cargar más actividad",
     },
     dashboard: {
-      deals_chart: "Ingresos proyectados",
-      deals_pipeline: "Embudo de negocios",
+      deals_chart: "Postulaciones por mes",
+      deals_pipeline: "Embudo de postulaciones",
       latest_activity: "Actividad reciente",
       latest_activity_error: "Error al cargar la actividad reciente",
       latest_notes: "Mis últimas notas",

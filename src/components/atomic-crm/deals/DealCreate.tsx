@@ -81,6 +81,7 @@ export const DealCreate = ({ open }: { open: boolean }) => {
             defaultValues={{
               sales_id: identity?.id,
               contact_ids: [],
+              amount: 0,
               index: 0,
             }}
           >

@@ -105,7 +105,7 @@ export const ContactListContent = ({
   }
 
   return (
-    <div className="w-full overflow-x-auto">
+    <div className="w-full overflow-x-auto smooth-scrollbar">
       <table className="w-full text-sm border-collapse">
         <thead>
           <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">

@@ -1,4 +1,4 @@
-import { DollarSign } from "lucide-react";
+import { Kanban } from "lucide-react";
 import { useGetIdentity, useGetList, useTranslate } from "ra-core";
 import { Link } from "react-router";
 import { ReferenceField } from "@/components/admin/reference-field";
@@ -17,14 +17,13 @@ import type { Deal } from "../types";
 export const DealsPipeline = () => {
   const translate = useTranslate();
   const { identity } = useGetIdentity();
-  const { dealStages, dealPipelineStatuses, currency } =
-    useConfigurationContext();
+  const { dealStages, dealPipelineStatuses } = useConfigurationContext();
   const { data, total, isPending } = useGetList<Deal>(
     "deals",
     {
       pagination: { page: 1, perPage: 10 },
       sort: { field: "last_seen", order: "DESC" },
-      filter: { "stage@neq": "lost", sales_id: identity?.id },
+      filter: { "stage@neq": "perdido", sales_id: identity?.id },
     },
     { enabled: Number.isInteger(identity?.id) },
   );
@@ -48,7 +47,7 @@ export const DealsPipeline = () => {
     <>
       <div className="flex items-center mb-4">
         <div className="ml-8 mr-8 flex">
-          <DollarSign className="text-muted-foreground w-6 h-6" />
+          <Kanban className="text-muted-foreground w-6 h-6" />
         </div>
         <Link
           className="text-xl font-semibold text-muted-foreground hover:underline"
@@ -65,17 +64,7 @@ export const DealsPipeline = () => {
           total={total}
           isPending={isPending}
           primaryText={(deal) => deal.name}
-          secondaryText={(deal) =>
-            deal.amount == null
-              ? findDealLabel(dealStages, deal.stage)
-              : `${deal.amount.toLocaleString("en-US", {
-                  notation: "compact",
-                  style: "currency",
-                  currency,
-                  currencyDisplay: "narrowSymbol",
-                  minimumSignificantDigits: 3,
-                })} , ${findDealLabel(dealStages, deal.stage)}`
-          }
+          secondaryText={(deal) => findDealLabel(dealStages, deal.stage)}
           leftAvatar={(deal) => (
             <ReferenceField
               source="company_id"

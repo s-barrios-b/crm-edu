@@ -89,7 +89,7 @@ function escapeCsvCell(value: unknown): string {
 export const ConsolidatedReportsPage = () => {
   const notify = useNotify();
   const queryClient = useQueryClient();
-  const { dealStages, currency } = useConfigurationContext();
+  const { dealStages } = useConfigurationContext();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [salesId, setSalesId] = useState("");
@@ -243,19 +243,13 @@ export const ConsolidatedReportsPage = () => {
     const rows: string[][] = [
       ["Sección", "Indicador / Categoría", "Cantidad", "Valor / Detalle"],
       ["Resumen", "Total Contactos", String(data.totals.contactsCount), ""],
-      ["Resumen", "Total Negocios", String(data.totals.dealsCount), ""],
+      ["Resumen", "Total Postulaciones", String(data.totals.dealsCount), ""],
       ["Resumen", "Matriculados", String(data.totals.matriculadosCount), ""],
       [
         "Resumen",
         "Tasa de Conversión (%)",
         `${data.totals.conversionRate}%`,
         "",
-      ],
-      [
-        "Resumen",
-        "Presupuesto Total",
-        String(data.totals.totalAmount),
-        currency,
       ],
     ];
 
@@ -264,7 +258,7 @@ export const ConsolidatedReportsPage = () => {
         "Embudo por Etapa",
         findDealLabel(dealStages, s.stage) ?? s.stage,
         String(s.count),
-        String(s.total_amount),
+        "",
       ]);
     }
     for (const u of data.bySales) {
@@ -272,7 +266,7 @@ export const ConsolidatedReportsPage = () => {
         "Por Gestor",
         u.sales_name,
         String(u.contacts_count),
-        `Negocios: ${u.deals_count} | Matriculados: ${u.matriculados_count}`,
+        `Postulaciones: ${u.deals_count} | Matriculados: ${u.matriculados_count}`,
       ]);
     }
     for (const m of data.customMetrics) {
@@ -568,13 +562,13 @@ export const ConsolidatedReportsPage = () => {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <KpiCard
                   label="Contactos"
                   value={String(data.totals.contactsCount)}
                 />
                 <KpiCard
-                  label="Negocios activos"
+                  label="Postulaciones activas"
                   value={String(data.totals.dealsCount)}
                 />
                 <KpiCard
@@ -584,14 +578,6 @@ export const ConsolidatedReportsPage = () => {
                 <KpiCard
                   label="Conversión"
                   value={`${data.totals.conversionRate}%`}
-                />
-                <KpiCard
-                  label="Presupuesto ganado"
-                  value={data.totals.wonAmount.toLocaleString("es-CO", {
-                    style: "currency",
-                    currency,
-                    maximumFractionDigits: 0,
-                  })}
                 />
               </div>
 
@@ -635,17 +621,6 @@ export const ConsolidatedReportsPage = () => {
                               <p>
                                 Conversión vs etapa anterior:{" "}
                                 {row.stepConversion}%
-                              </p>
-                              <p>
-                                Presupuesto:{" "}
-                                {Number(row.totalAmount).toLocaleString(
-                                  "es-CO",
-                                  {
-                                    style: "currency",
-                                    currency,
-                                    maximumFractionDigits: 0,
-                                  },
-                                )}
                               </p>
                             </div>
                           )}
@@ -729,7 +704,6 @@ export const ConsolidatedReportsPage = () => {
                           <tr className="border-b text-left text-muted-foreground">
                             <th className="py-2">Etapa</th>
                             <th className="py-2 text-right">Cantidad</th>
-                            <th className="py-2 text-right">Presupuesto</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -743,9 +717,6 @@ export const ConsolidatedReportsPage = () => {
                                   row.stage}
                               </td>
                               <td className="py-2 text-right">{row.count}</td>
-                              <td className="py-2 text-right">
-                                {row.total_amount.toLocaleString("es-CO")}
-                              </td>
                             </tr>
                           ))}
                         </tbody>
