@@ -342,7 +342,7 @@ export async function handleCalRoute(
 
       await db.query(
         `INSERT INTO public.tasks (contact_id, type, text, due_date, sales_id)
-         VALUES ($1, 'Meeting', $2, $3, $4)`,
+         VALUES ($1, 'meeting', $2, $3, $4)`,
         [
           contactId,
           `Reunión Cal.com con ${name}${meetingUrl ? ` (${meetingUrl})` : ""}`,
@@ -514,6 +514,47 @@ export async function handleEmailRoute(
       subject,
       logged,
     });
+  }
+
+  // POST /api/email/whatsapp-log — Register a WhatsApp outreach in contact_notes & audit_logs
+  if (subpath === "/whatsapp-log" && req.method === "POST") {
+    const body = (await req.json()) as {
+      contactId?: number | string;
+      phone?: string;
+      message?: string;
+    };
+    const contactId = Number(body.contactId);
+    const phone = body.phone?.trim() || "";
+    const message = body.message?.trim() || "";
+
+    if (!Number.isInteger(contactId) || contactId <= 0 || !message) {
+      return jsonResponse(
+        { message: "contactId y mensaje son obligatorios." },
+        400,
+      );
+    }
+
+    const db = getDb();
+    const noteText = [
+      `💬 WhatsApp enviado${phone ? ` a ${phone}` : ""}`,
+      message,
+    ].join("\n");
+
+    await db.query(
+      `INSERT INTO public.contact_notes (contact_id, text, date, sales_id, status)
+       VALUES ($1, $2, now(), $3, 'warm')`,
+      [contactId, noteText, currentSale.id],
+    );
+
+    await recordAuditLog(db, {
+      salesId: currentSale.id,
+      entityType: "contacts",
+      entityId: contactId,
+      action: "whatsapp_sent",
+      changes: { phone, preview: message.slice(0, 140) },
+    });
+
+    return jsonResponse({ ok: true }, 201);
   }
 
   return jsonResponse({ message: "Email route not found" }, 404);

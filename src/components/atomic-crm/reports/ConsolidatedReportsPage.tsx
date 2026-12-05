@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
   Download,
+  FileText,
   Loader2,
   Plus,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import { EmailTemplatesManager } from "./EmailTemplatesManager";
 import { CanAccess, useNotify } from "ra-core";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -186,6 +188,10 @@ export const ConsolidatedReportsPage = () => {
       <Tabs defaultValue="summary">
         <TabsList>
           <TabsTrigger value="summary">Panel consolidado</TabsTrigger>
+          <TabsTrigger value="templates">
+            <FileText className="h-4 w-4 mr-1.5" />
+            Plantillas
+          </TabsTrigger>
           <CanAccess resource="custom_fields" action="edit">
             <TabsTrigger value="variables">
               <SlidersHorizontal className="h-4 w-4 mr-1.5" />
@@ -445,6 +451,10 @@ export const ConsolidatedReportsPage = () => {
               </Card>
             </>
           )}
+        </TabsContent>
+
+        <TabsContent value="templates" className="mt-4">
+          <EmailTemplatesManager />
         </TabsContent>
 
         <CanAccess resource="custom_fields" action="edit">

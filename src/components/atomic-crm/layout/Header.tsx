@@ -1,11 +1,4 @@
-import {
-  FileText,
-  Import,
-  Settings,
-  ShieldAlert,
-  User,
-  Users,
-} from "lucide-react";
+import { Import, Settings, ShieldAlert, User, Users } from "lucide-react";
 import { DeletionRequestsPage } from "../settings/DeletionRequestsPage";
 import { CanAccess, useTranslate, useUserMenu } from "ra-core";
 import { Link, matchPath, useLocation } from "react-router";
@@ -16,7 +9,6 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import { ImportPage } from "../misc/ImportPage";
-import { ChangelogPage } from "../misc/ChangelogPage";
 import { ConsolidatedReportsPage } from "../reports/ConsolidatedReportsPage";
 import { GlobalSearchButton } from "../search/GlobalSearchButton";
 
@@ -106,7 +98,6 @@ const Header = () => {
                     <DeletionRequestsMenuItem />
                   </CanAccess>
                   <ImportFromJsonMenuItem />
-                  <ChangelogMenuItem />
                 </UserMenu>
               </div>
             </div>
@@ -229,22 +220,4 @@ const ImportFromJsonMenuItem = () => {
   );
 };
 
-const ChangelogMenuItem = () => {
-  const translate = useTranslate();
-  const userMenuContext = useUserMenu();
-  if (!userMenuContext) {
-    throw new Error("<ChangelogMenuItem> must be used inside <UserMenu>");
-  }
-  return (
-    <DropdownMenuItem
-      onClick={userMenuContext.onClose}
-      render={
-        <Link to={ChangelogPage.path} className="flex items-center gap-2" />
-      }
-    >
-      <FileText />
-      {translate("crm.changelog.title")}
-    </DropdownMenuItem>
-  );
-};
 export default Header;

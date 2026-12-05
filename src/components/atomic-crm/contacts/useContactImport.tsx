@@ -26,7 +26,33 @@ export type ContactImportSchema = {
   status: string;
   tags: string;
   linkedin_url: string;
+  [key: string]: string | undefined;
 };
+
+const KNOWN_BASE_CUSTOM_KEYS = new Set([
+  "nivel_posgrado",
+  "programa_posgrado",
+  "modalidad",
+  "cohorte",
+  "canal_captacion",
+]);
+
+function extractCustomValuesFromCsvRow(
+  row: Record<string, string | undefined>,
+): Record<string, string> {
+  const custom: Record<string, string> = {};
+  for (const [rawKey, rawVal] of Object.entries(row)) {
+    const val = rawVal?.trim();
+    if (!val) continue;
+    if (rawKey.startsWith("custom_")) {
+      const key = rawKey.slice(7).trim();
+      if (key) custom[key] = val;
+    } else if (KNOWN_BASE_CUSTOM_KEYS.has(rawKey)) {
+      custom[rawKey] = val;
+    }
+  }
+  return custom;
+}
 
 export function useContactImport() {
   const today = new Date().toISOString();
@@ -86,6 +112,7 @@ export function useContactImport() {
             company: companyName,
             tags: tagNames,
             linkedin_url,
+            ...restColumns
           }) => {
             const email_jsonb = [
               { email: email_work, type: "Work" },
@@ -103,6 +130,7 @@ export function useContactImport() {
             const tagList = parseTags(tagNames)
               .map((name) => tags.get(name))
               .filter((tag): tag is Tag => !!tag);
+            const custom_values = extractCustomValuesFromCsvRow(restColumns);
 
             const payload = {
               first_name,
@@ -122,6 +150,9 @@ export function useContactImport() {
               tags: tagList.map((tag) => tag.id),
               sales_id: user?.identity?.id,
               linkedin_url,
+              ...(Object.keys(custom_values).length > 0
+                ? { custom_values }
+                : {}),
             };
 
             return dataProvider

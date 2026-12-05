@@ -19,10 +19,10 @@ describe("i18nProvider Spanish default", () => {
     ).toBe("Contactos");
     expect(
       i18nProvider.translate("resources.companies.name", { smart_count: 2 }),
-    ).toBe("Empresas");
+    ).toBe("Instituciones");
     expect(
       i18nProvider.translate("resources.deals.name", { smart_count: 2 }),
-    ).toBe("Negocios");
+    ).toBe("Postulaciones");
     expect(i18nProvider.translate("crm.search.title")).toBe("Buscar");
     expect(i18nProvider.translate("resources.contacts.hot.title")).toBe(
       "Contactos prioritarios",

@@ -3,10 +3,10 @@ import type { CrmMessages } from "./englishCrmMessages";
 export const spanishCrmMessages = {
   resources: {
     companies: {
-      name: "Empresa |||| Empresas",
-      forcedCaseName: "Empresa",
+      name: "Institución |||| Instituciones",
+      forcedCaseName: "Institución",
       fields: {
-        name: "Nombre de la empresa",
+        name: "Nombre de la institución",
         website: "Sitio web",
         linkedin_url: "URL de LinkedIn",
         phone_number: "Teléfono",
@@ -187,7 +187,7 @@ export const spanishCrmMessages = {
       },
     },
     deals: {
-      name: "Negocio |||| Negocios",
+      name: "Postulación |||| Postulaciones",
       fields: {
         name: "Nombre",
         description: "Descripción",

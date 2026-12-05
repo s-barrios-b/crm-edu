@@ -7,11 +7,7 @@ import { TextInput } from "@/components/admin/text-input";
 import { Notification } from "@/components/admin/notification";
 import { useConfigurationContext } from "@/components/atomic-crm/root/ConfigurationContext.tsx";
 import cucHorizontalLogo from "@/components/atomic-crm/root/logos/logo_cuc_horizontal_dark.svg";
-import { SSOAuthButton } from "./SSOAuthButton";
-import {
-  disableEmailPasswordAuthentication,
-  googleWorkplaceDomain,
-} from "./authConfig";
+import { disableEmailPasswordAuthentication } from "./authConfig";
 
 /**
  * Login page displayed when authentication is enabled and the user is not authenticated.
@@ -186,21 +182,8 @@ export const LoginPage = (props: { redirectTo?: string }) => {
                 </div>
               </Form>
             )}
-            {googleWorkplaceDomain ? (
-              <SSOAuthButton className="w-full" domain={googleWorkplaceDomain}>
-                {translate("crm.auth.sign_in_google_workspace", {
-                  _: "Sign in with Google Workplace",
-                })}
-              </SSOAuthButton>
-            ) : null}
             {disableEmailPasswordAuthentication ? null : (
               <div className="flex flex-col gap-2 text-center">
-                <Link
-                  to={"/sign-up"}
-                  className="block text-sm font-medium text-primary hover:underline"
-                >
-                  ¿No tienes cuenta? Crear cuenta con código por correo
-                </Link>
                 <Link
                   to={"/forgot-password"}
                   className="block text-sm text-muted-foreground hover:underline"

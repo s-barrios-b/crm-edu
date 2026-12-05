@@ -122,9 +122,9 @@ export const Task = ({
 
   return (
     <>
-      <div className="flex items-start justify-between">
+      <div className="flex items-start justify-between gap-2 min-w-0">
         <div
-          className="flex items-start gap-2 flex-1"
+          className="flex items-start gap-2 flex-1 min-w-0"
           onClick={isMobile ? handleCheck() : undefined}
         >
           <Checkbox
@@ -132,16 +132,20 @@ export const Task = ({
             checked={!!task.done_date}
             onCheckedChange={handleCheck()}
             disabled={isUpdatePending}
-            className="mt-1"
+            className="mt-1 shrink-0"
           />
-          <div className={`flex-grow ${task.done_date ? "line-through" : ""}`}>
-            <div className="text-sm">
+          <div
+            className={`flex-grow min-w-0 ${task.done_date ? "line-through" : ""}`}
+          >
+            <div className="text-sm break-words [overflow-wrap:anywhere]">
               {task.type && task.type !== "none" && (
                 <>
                   <span className="font-semibold text-sm">
                     {(() => {
                       const matchedTaskType = taskTypes.find(
-                        (taskType) => taskType.value === task.type,
+                        (taskType) =>
+                          taskType.value.toLowerCase() ===
+                          task.type.toLowerCase(),
                       );
                       return matchedTaskType
                         ? matchedTaskType.label
@@ -153,7 +157,7 @@ export const Task = ({
               )}
               {task.text}
             </div>
-            <div className="text-sm text-muted-foreground">
+            <div className="text-xs text-muted-foreground break-words [overflow-wrap:anywhere] mt-0.5">
               {translate("resources.tasks.fields.due_short")}
               &nbsp;
               <DateField source="due_date" record={task} showDate showTime />

@@ -8,7 +8,7 @@ import lightModeLogo from "./logos/logo_cuc_light.svg";
 export const defaultDarkModeLogo = darkModeLogo;
 export const defaultLightModeLogo = lightModeLogo;
 
-export const defaultCurrency = "USD";
+export const defaultCurrency = "COP";
 
 export const defaultTitle = "Universidad de la Costa";
 

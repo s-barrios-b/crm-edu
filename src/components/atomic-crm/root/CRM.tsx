@@ -64,7 +64,7 @@ import { NoteShowPage } from "../notes/NoteShowPage.tsx";
 const defaultStore = localStorageStore(undefined, "CRM");
 
 const UI_DEFAULTS_VERSION_KEY = "crm_edu.ui_defaults_version";
-const UI_DEFAULTS_VERSION = "2026-12-es-posgrados-v1";
+const UI_DEFAULTS_VERSION = "2026-12-es-posgrados-v2";
 
 if (
   typeof window !== "undefined" &&
@@ -143,23 +143,10 @@ export const CRM = ({
   authProvider = defaultAuthProviderBuilder(),
   i18nProvider = defaulti18nProvider,
   store = defaultStore,
-  disableTelemetry,
+  disableTelemetry: _disableTelemetry = true,
   ...rest
 }: CRMProps) => {
-  useEffect(() => {
-    if (
-      disableTelemetry ||
-      process.env.NODE_ENV !== "production" ||
-      typeof window === "undefined" ||
-      typeof window.location === "undefined" ||
-      typeof Image === "undefined"
-    ) {
-      return;
-    }
-    const img = new Image();
-    img.src = `https://atomic-crm-telemetry.marmelab.com/atomic-crm-telemetry?domain=${window.location.hostname}`;
-  }, [disableTelemetry]);
-
+  void _disableTelemetry;
   // Seed the store with CRM prop values if not already stored
   // (backwards compatibility for prop-based config)
   useEffect(() => {

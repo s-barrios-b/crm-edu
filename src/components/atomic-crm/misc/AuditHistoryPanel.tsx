@@ -23,8 +23,11 @@ const ACTION_LABELS: Record<string, string> = {
   deletion_approved: "Eliminación aprobada",
   deletion_rejected: "Eliminación rechazada",
   email_sent: "Correo enviado",
+  whatsapp_sent: "WhatsApp enviado",
   cal_booking: "Reunión agendada (Cal.com)",
   merge: "Fusión de contactos",
+  web_lead_captured: "Captado por formulario web",
+  checklist_updated: "Checklist documental actualizado",
 };
 
 function formatChangesDetail(
