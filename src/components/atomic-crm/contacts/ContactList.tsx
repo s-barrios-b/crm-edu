@@ -1,5 +1,5 @@
 import jsonExport from "jsonexport/dist";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   downloadCSV,
   InfiniteListBase,
@@ -7,6 +7,7 @@ import {
   useListContext,
   useTranslate,
   type Exporter,
+  type Identifier,
 } from "ra-core";
 import { BulkActionsToolbar } from "@/components/admin/bulk-actions-toolbar";
 import { BulkDeleteButton } from "@/components/admin/bulk-delete-button";
@@ -21,6 +22,7 @@ import { Card } from "@/components/ui/card";
 import type { Company, Contact, Sale, Tag } from "../types";
 import { BulkTagButton } from "./BulkTagButton";
 import { ContactEmpty } from "./ContactEmpty";
+import { ContactPeekDialog } from "./ContactPeekDialog";
 import { DataImportButton } from "../dataImport/DataImportButton";
 import {
   ContactListContent,
@@ -55,6 +57,7 @@ export const ContactList = () => {
 
 const ContactListLayoutDesktop = () => {
   const { data, isPending, filterValues } = useListContext();
+  const [peekContactId, setPeekContactId] = useState<Identifier | null>(null);
 
   const hasFilters = filterValues && Object.keys(filterValues).length > 0;
 
@@ -63,13 +66,17 @@ const ContactListLayoutDesktop = () => {
   if (!data?.length && !hasFilters) return <ContactEmpty />;
 
   return (
-    <div className="flex flex-row gap-8">
+    <div className="flex flex-row gap-6">
       <ContactListFilter />
-      <div className="w-full flex flex-col gap-4">
-        <Card className="py-0">
-          <ContactListContent />
+      <div className="min-w-0 flex-1 flex flex-col gap-4">
+        <Card className="py-0 overflow-hidden">
+          <ContactListContent onSelectContact={setPeekContactId} />
         </Card>
       </div>
+      <ContactPeekDialog
+        contactId={peekContactId}
+        onClose={() => setPeekContactId(null)}
+      />
       <BulkActionsToolbar>
         <ContactBulkActionButtons />
       </BulkActionsToolbar>

@@ -10,7 +10,7 @@ import type { ShowBaseProps } from "ra-core";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ReferenceField } from "@/components/admin/reference-field";
 import { TextField } from "@/components/admin/text-field";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -20,7 +20,7 @@ import { Link, useSearchParams } from "react-router";
 import MobileHeader from "../layout/MobileHeader";
 import { MobileContent } from "../layout/MobileContent";
 import { CompanyAvatar } from "../companies/CompanyAvatar";
-import { NoteCreate, NotesIterator, NotesIteratorMobile } from "../notes";
+import { NotesIteratorMobile } from "../notes";
 import { NoteCreateSheet } from "../notes/NoteCreateSheet";
 import { TagsListEdit } from "./TagsListEdit";
 import { ContactEditSheet } from "./ContactEditSheet";
@@ -30,13 +30,10 @@ import { ContactBackgroundInfo } from "./ContactBackgroundInfo";
 import { ContactTasksList } from "./ContactTasksList";
 import type { Contact } from "../types";
 import { Avatar } from "./Avatar";
-import { ContactAside } from "./ContactAside";
+import { ContactDetailView } from "./ContactDetailView";
 import { ContactIntegrationsActions } from "./ContactIntegrationsActions";
 import { useTrackRecentContact } from "./useRecentContacts";
 import { MobileBackButton } from "../misc/MobileBackButton";
-import { AuditHistoryPanel } from "../misc/AuditHistoryPanel";
-import { CustomFieldsDisplay } from "../misc/CustomFieldsDisplay";
-import { ContactChecklistPanel } from "./ContactChecklistPanel";
 
 export const ContactShow = (props: ShowBaseProps = {}) => {
   const isMobile = useIsMobile();
@@ -273,94 +270,11 @@ const ContactShowContentMobile = () => {
 };
 
 const ContactShowContent = () => {
-  const translate = useTranslate();
-  const { record, isPending } = useShowContext<Contact>();
-  useTrackRecentContact();
-  if (isPending || !record) return null;
-
   return (
-    <div className="mt-2 mb-2 flex gap-8">
-      <div className="flex-1">
-        <Card>
-          <CardContent>
-            <div className="flex">
-              <Avatar />
-              <div className="ml-2 flex-1">
-                <h5 className="text-xl font-semibold">
-                  <RecordRepresentation />
-                </h5>
-                <div className="inline-flex text-sm text-muted-foreground">
-                  {record.title && record.company_id != null
-                    ? `${translate("resources.contacts.position_at", {
-                        title: record.title,
-                      })} `
-                    : record.title}
-                  {record.company_id != null && (
-                    <ReferenceField
-                      source="company_id"
-                      reference="companies"
-                      link="show"
-                    >
-                      &nbsp;
-                      <TextField source="name" />
-                    </ReferenceField>
-                  )}
-                </div>
-              </div>
-              <div>
-                <ReferenceField
-                  source="company_id"
-                  reference="companies"
-                  link="show"
-                  className="no-underline"
-                >
-                  <CompanyAvatar />
-                </ReferenceField>
-              </div>
-            </div>
-            <CustomFieldsDisplay
-              entityType="contact"
-              values={record.custom_values}
-            />
-            <ContactIntegrationsActions />
-            <Tabs defaultValue="notes" className="mt-4">
-              <TabsList>
-                <TabsTrigger value="notes">
-                  {translate("resources.notes.name", { smart_count: 2 })}
-                </TabsTrigger>
-                <TabsTrigger value="documents">Documentos</TabsTrigger>
-                <TabsTrigger value="history">Historial</TabsTrigger>
-              </TabsList>
-              <TabsContent value="notes">
-                <InfiniteListBase
-                  resource="contact_notes"
-                  filter={{ contact_id: record.id }}
-                  sort={{ field: "date", order: "DESC" }}
-                  perPage={25}
-                  disableSyncWithLocation
-                  storeKey={false}
-                  empty={
-                    <NoteCreate
-                      reference="contacts"
-                      showStatus
-                      className="mt-4"
-                    />
-                  }
-                >
-                  <NotesIterator reference="contacts" showStatus />
-                </InfiniteListBase>
-              </TabsContent>
-              <TabsContent value="documents">
-                <ContactChecklistPanel contactId={record.id} />
-              </TabsContent>
-              <TabsContent value="history">
-                <AuditHistoryPanel entityType="contacts" entityId={record.id} />
-              </TabsContent>
-            </Tabs>
-          </CardContent>
-        </Card>
-      </div>
-      <ContactAside />
+    <div className="max-w-4xl mx-auto mt-3 mb-8">
+      <Card className="p-0 overflow-hidden">
+        <ContactDetailView mode="page" />
+      </Card>
     </div>
   );
 };

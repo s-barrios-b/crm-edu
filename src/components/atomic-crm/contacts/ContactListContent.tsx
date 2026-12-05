@@ -9,21 +9,27 @@ import {
   useTranslate,
 } from "ra-core";
 import { type MouseEvent, useCallback, useRef } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ReferenceField } from "@/components/admin/reference-field";
 import { TextField } from "@/components/admin/text-field";
+import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { RotateCcw } from "lucide-react";
+import { Mail, Maximize2, Phone, RotateCcw } from "lucide-react";
 
 import { Status } from "../misc/Status";
 import { formatRelativeDate } from "../misc/RelativeDate";
+import { useConfigurationContext } from "../root/ConfigurationContext";
 import type { Contact } from "../types";
 import { Avatar } from "./Avatar";
 import { TagsList } from "./TagsList";
 
-export const ContactListContent = () => {
+export const ContactListContent = ({
+  onSelectContact,
+}: {
+  onSelectContact?: (id: Identifier) => void;
+}) => {
   const translate = useTranslate();
   const {
     data: contacts,
@@ -75,103 +81,228 @@ export const ContactListContent = () => {
     return null;
   }
 
-  return (
-    <div className="md:divide-y">
-      {contacts.map((contact) => (
-        <RecordContextProvider key={contact.id} value={contact}>
-          <ContactItemContent
-            contact={contact}
-            handleToggleItem={handleToggleItem}
-          />
-        </RecordContextProvider>
-      ))}
+  const allVisibleIds = contacts.map((c) => c.id);
+  const allSelected =
+    allVisibleIds.length > 0 &&
+    allVisibleIds.every((id) => selectedIds.includes(id));
 
-      {contacts.length === 0 && (
-        <div className="p-4">
-          <div className="text-muted-foreground">
-            {translate("resources.contacts.empty.title", {})}
-          </div>
-        </div>
-      )}
+  const handleToggleAll = () => {
+    if (allSelected) {
+      onSelect?.(difference(selectedIds, allVisibleIds));
+    } else {
+      onSelect?.(union(selectedIds, allVisibleIds));
+    }
+  };
+
+  if (contacts.length === 0) {
+    return (
+      <div className="p-6 text-center text-sm text-muted-foreground">
+        {translate("resources.contacts.empty.title", {})}
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full overflow-x-auto">
+      <table className="w-full text-sm border-collapse">
+        <thead>
+          <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
+            <th className="w-10 px-3 py-2.5 text-center">
+              <Checkbox
+                className="cursor-pointer"
+                checked={allSelected}
+                onCheckedChange={handleToggleAll}
+                aria-label="Seleccionar todos"
+              />
+            </th>
+            <th className="px-3 py-2.5 min-w-[220px]">Contacto</th>
+            <th className="px-3 py-2.5 min-w-[190px]">Correo / Teléfono</th>
+            <th className="px-3 py-2.5 min-w-[180px]">Programa / Cohorte</th>
+            <th className="px-3 py-2.5 min-w-[140px]">Institución</th>
+            <th className="px-3 py-2.5 min-w-[150px]">Estado / Etiquetas</th>
+            <th className="px-3 py-2.5 text-center w-20">Tareas</th>
+            <th className="px-3 py-2.5 text-right min-w-[130px]">
+              Última actividad
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          {contacts.map((contact) => (
+            <RecordContextProvider key={contact.id} value={contact}>
+              <ContactTableRow
+                contact={contact}
+                handleToggleItem={handleToggleItem}
+                onSelectContact={onSelectContact}
+              />
+            </RecordContextProvider>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 };
 
-const ContactItemContent = ({
+const ContactTableRow = ({
   contact,
   handleToggleItem,
+  onSelectContact,
 }: {
   contact: Contact;
   handleToggleItem: (id: Identifier, event: MouseEvent) => void;
+  onSelectContact?: (id: Identifier) => void;
 }) => {
-  const translate = useTranslate();
-  const [locale = "en"] = useLocaleState();
+  const navigate = useNavigate();
+  const [locale = "es"] = useLocaleState();
   const { selectedIds } = useListContext<Contact>();
+  const { noteStatuses } = useConfigurationContext();
+
   const lastActivity = contact.last_seen
     ? formatRelativeDate(contact.last_seen, locale)
     : null;
+  const primaryEmail = contact.email_jsonb?.[0]?.email || "";
+  const primaryPhone = contact.phone_jsonb?.[0]?.number || "";
+  const programa = String(
+    contact.custom_values?.programa_posgrado ||
+      contact.custom_values?.nivel_posgrado ||
+      "",
+  ).trim();
+  const cohorte = String(contact.custom_values?.cohorte || "").trim();
+  const statusObj = noteStatuses.find((s) => s.value === contact.status);
+  const isSelected = selectedIds.includes(contact.id);
+
+  const handleOpenContact = () => {
+    if (onSelectContact) {
+      onSelectContact(contact.id);
+    } else {
+      navigate(`/contacts/${contact.id}/show`);
+    }
+  };
 
   return (
-    <div className="flex flex-row items-center pl-2 pr-4 py-2 hover:bg-muted transition-colors first:rounded-t-xl last:rounded-b-xl">
-      <div
-        className="px-4 py-3 flex items-center cursor-pointer"
-        onClick={(e) => handleToggleItem(contact.id, e)}
+    <tr
+      onClick={handleOpenContact}
+      className={`group cursor-pointer transition-colors hover:bg-muted/50 ${
+        isSelected ? "bg-muted/30" : ""
+      }`}
+    >
+      <td
+        className="px-3 py-2.5 text-center"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleToggleItem(contact.id, e);
+        }}
       >
-        <Checkbox
-          className="cursor-pointer"
-          checked={selectedIds.includes(contact.id)}
-        />
-      </div>
-      <Link
-        to={`/contacts/${contact.id}/show`}
-        className="flex-1 flex flex-row gap-4 items-center"
-      >
-        <Avatar />
-        <div className="flex-1 min-w-0">
-          <div className="font-medium">
-            {`${contact.first_name} ${contact.last_name ?? ""}`}
+        <Checkbox className="cursor-pointer" checked={isSelected} />
+      </td>
+
+      <td className="px-3 py-2.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <Avatar />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="font-medium truncate">
+                {`${contact.first_name ?? ""} ${contact.last_name ?? ""}`.trim() ||
+                  "Sin nombre"}
+              </span>
+              <span className="hidden sm:inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                <Maximize2 className="h-2.5 w-2.5" />
+                Abrir
+              </span>
+            </div>
+            {contact.title ? (
+              <p className="text-xs text-muted-foreground truncate max-w-[220px]">
+                {contact.title}
+              </p>
+            ) : null}
           </div>
-          {contact.title || contact.company_id != null || contact.nb_tasks ? (
-            <div className="text-sm text-muted-foreground">
-              {contact.title && contact.company_id != null
-                ? `${translate("resources.contacts.position_at", {
-                    title: contact.title,
-                  })} `
-                : contact.title}
-              {contact.company_id != null && (
-                <ReferenceField
-                  source="company_id"
-                  reference="companies"
-                  link={false}
-                >
-                  <TextField source="name" />
-                </ReferenceField>
-              )}
-              {contact.nb_tasks
-                ? ` - ${translate("crm.common.task_count", {
-                    smart_count: contact.nb_tasks,
-                  })}`
-                : ""}
-              &nbsp;&nbsp;
-              <TagsList />
+        </div>
+      </td>
+
+      <td className="px-3 py-2.5">
+        <div className="space-y-0.5 text-xs">
+          {primaryEmail ? (
+            <div className="flex items-center gap-1.5 text-foreground truncate max-w-[210px]">
+              <Mail className="h-3 w-3 text-muted-foreground shrink-0" />
+              <span className="truncate">{primaryEmail}</span>
             </div>
           ) : null}
-        </div>
-        {contact.last_seen && (
-          <div className="text-right ml-4">
-            <div
-              className="text-sm text-muted-foreground"
-              title={contact.last_seen}
-            >
-              {translate("crm.common.last_activity_with_date", {
-                date: lastActivity,
-              })}{" "}
-              <Status status={contact.status} />
+          {primaryPhone ? (
+            <div className="flex items-center gap-1.5 text-muted-foreground truncate max-w-[210px]">
+              <Phone className="h-3 w-3 shrink-0" />
+              <span className="truncate">{primaryPhone}</span>
             </div>
+          ) : null}
+          {!primaryEmail && !primaryPhone ? (
+            <span className="text-muted-foreground">—</span>
+          ) : null}
+        </div>
+      </td>
+
+      <td className="px-3 py-2.5">
+        {programa || cohorte ? (
+          <div className="space-y-1">
+            {programa ? (
+              <p className="text-xs font-medium truncate max-w-[200px]">
+                {programa}
+              </p>
+            ) : null}
+            {cohorte ? (
+              <Badge variant="outline" className="text-[11px] font-normal">
+                {cohorte}
+              </Badge>
+            ) : null}
           </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
         )}
-      </Link>
-    </div>
+      </td>
+
+      <td className="px-3 py-2.5 text-xs text-muted-foreground">
+        {contact.company_id != null ? (
+          <ReferenceField
+            source="company_id"
+            reference="companies"
+            link={false}
+          >
+            <TextField source="name" className="truncate max-w-[150px] block" />
+          </ReferenceField>
+        ) : (
+          "—"
+        )}
+      </td>
+
+      <td className="px-3 py-2.5">
+        <div className="flex flex-col gap-1">
+          {contact.status ? (
+            <div className="inline-flex items-center gap-1.5 text-xs">
+              <Status status={contact.status} />
+              <span className="text-muted-foreground">
+                {statusObj?.label ?? contact.status}
+              </span>
+            </div>
+          ) : null}
+          <TagsList />
+        </div>
+      </td>
+
+      <td className="px-3 py-2.5 text-center">
+        {contact.nb_tasks ? (
+          <Badge variant="secondary" className="text-xs">
+            {contact.nb_tasks}
+          </Badge>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        )}
+      </td>
+
+      <td className="px-3 py-2.5 text-right text-xs text-muted-foreground whitespace-nowrap">
+        {contact.last_seen ? (
+          <span title={contact.last_seen}>{lastActivity}</span>
+        ) : (
+          "—"
+        )}
+      </td>
+    </tr>
   );
 };
 
