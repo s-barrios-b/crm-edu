@@ -4,8 +4,15 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileContent } from "../layout/MobileContent";
 import MobileHeader from "../layout/MobileHeader";
 import { Markdown } from "./Markdown";
-import changelogContent from "../../../../CHANGELOG.md?raw";
 import { MobileBackButton } from "./MobileBackButton";
+
+const raw = import.meta.glob<string>("../../../../CHANGELOG*.md", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+
+const changelogContent = Object.values(raw)[0] ?? "# Historial de Cambios";
 
 export const ChangelogPage = () => {
   const translate = useTranslate();
