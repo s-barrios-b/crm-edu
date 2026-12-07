@@ -22,7 +22,7 @@ describe("i18nProvider Spanish default", () => {
     ).toBe("Instituciones");
     expect(
       i18nProvider.translate("resources.deals.name", { smart_count: 2 }),
-    ).toBe("Postulaciones");
+    ).toBe("Procesos");
     expect(i18nProvider.translate("crm.search.title")).toBe("Buscar");
     expect(i18nProvider.translate("resources.contacts.hot.title")).toBe(
       "Contactos prioritarios",

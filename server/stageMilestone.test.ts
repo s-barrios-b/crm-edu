@@ -89,7 +89,7 @@ describe("Funnel stage-change milestone logging & parsing", () => {
     expect(contactNotesInserted).toHaveLength(1);
     expect(contactNotesInserted[0].contactId).toBe(101);
     expect(String(contactNotesInserted[0].text)).toBe(
-      "🎯 [CAMBIO DE ETAPA] Maestría en Ingeniería — Laura Gómez | Interesado → Entrevista / Cita",
+      "🎯 [CAMBIO DE ETAPA] Maestría en Ingeniería — Laura Gómez | Interesado → Entrevista",
     );
     expect(dealNotesInserted).toHaveLength(1);
     expect(auditActions).toContainEqual({

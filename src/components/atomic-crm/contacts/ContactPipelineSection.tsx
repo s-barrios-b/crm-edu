@@ -23,7 +23,8 @@ export const ContactPipelineSection = ({
   contact: Contact;
   onNavigateAway?: () => void;
 }) => {
-  const { dealStages, dealCategories } = useConfigurationContext();
+  const { dealStages, dealCategories, activePeriod } =
+    useConfigurationContext();
   const dataProvider = useDataProvider();
   const queryClient = useQueryClient();
   const notify = useNotify();
@@ -142,6 +143,7 @@ export const ContactPipelineSection = ({
           contact_ids: [contact.id],
           categories: [newDealCategory],
           stage: newDealStage,
+          period: activePeriod ?? "2026-2",
           sales_id: contact.sales_id,
           custom_values: {
             ...(programa ? { programa_negocio: programa } : {}),

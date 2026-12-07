@@ -5,11 +5,13 @@ import { Error } from "@/components/admin/error";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { DataImportProvider } from "../dataImport/DataImportProvider";
+import { useRealtimeSync } from "../misc/useRealtimeSync";
 import { useConfigurationLoader } from "../root/useConfigurationLoader";
 import Header from "./Header";
 
 export const Layout = ({ children }: { children: ReactNode }) => {
   useConfigurationLoader();
+  useRealtimeSync();
   return (
     <DataImportProvider>
       <Header />

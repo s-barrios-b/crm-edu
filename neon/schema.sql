@@ -658,6 +658,8 @@ group by c.id;
 
 alter table public.contacts add column if not exists custom_values jsonb not null default '{}'::jsonb;
 alter table public.deals add column if not exists custom_values jsonb not null default '{}'::jsonb;
+alter table public.deals add column if not exists period text not null default '2026-2';
+create index if not exists deals_period_idx on public.deals using btree (period);
 
 create or replace view public.contacts_summary as
 select
@@ -686,12 +688,13 @@ select
     ld.id as latest_deal_id,
     ld.stage as latest_deal_stage,
     ld.name as latest_deal_name,
-    coalesce(dc.nb_deals, 0)::int as nb_deals
+    coalesce(dc.nb_deals, 0)::int as nb_deals,
+    ld.period as latest_deal_period
 from public.contacts co
     left join public.tasks t on co.id = t.contact_id
     left join public.companies c on co.company_id = c.id
     left join lateral (
-        select d.id, d.stage, d.name
+        select d.id, d.stage, d.name, d.period
         from public.deals d
         where d.contact_ids @> array[co.id]
           and d.archived_at is null
@@ -715,7 +718,7 @@ from public.contacts co
             where dr.entity_type = 'deals' and dr.entity_id = d.id and dr.status = 'pending'
           )
     ) dc on true
-group by co.id, c.name, ld.id, ld.stage, ld.name, dc.nb_deals;
+group by co.id, c.name, ld.id, ld.stage, ld.name, ld.period, dc.nb_deals;
 
 create or replace view public.init_state as
 select count(sub.id)::int as is_initialized

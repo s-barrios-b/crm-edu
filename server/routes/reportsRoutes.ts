@@ -249,6 +249,7 @@ export async function handleReportsRoute(
     const salesId =
       salesIdRaw && /^\d+$/.test(salesIdRaw) ? Number(salesIdRaw) : null;
     const stage = url.searchParams.get("stage")?.trim() || null;
+    const period = url.searchParams.get("period")?.trim() || null;
     const fieldKey = url.searchParams.get("fieldKey")?.trim() || null;
     const fieldValue = url.searchParams.get("fieldValue")?.trim() || null;
 
@@ -289,6 +290,10 @@ export async function handleReportsRoute(
     if (stage) {
       dealParams.push(stage);
       dealConds.push(`d.stage = $${dealParams.length}`);
+    }
+    if (period) {
+      dealParams.push(period);
+      dealConds.push(`d.period = $${dealParams.length}`);
     }
 
     const { rows: allCustomFields } = await db.query<{

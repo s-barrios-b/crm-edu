@@ -107,6 +107,7 @@ export type Contact = {
   latest_deal_id?: Identifier | null;
   latest_deal_stage?: string | null;
   latest_deal_name?: string | null;
+  latest_deal_period?: string | null;
   nb_deals?: number;
 } & Pick<RaRecord, "id">;
 
@@ -133,6 +134,7 @@ export type Deal = {
   expected_closing_date: string | null;
   sales_id: Identifier;
   index: number;
+  period?: string | null;
   custom_values?: Record<string, string | number | boolean | null>;
 } & Pick<RaRecord, "id">;
 

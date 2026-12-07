@@ -10,6 +10,7 @@ import { handlePublicLeadRoute } from "./routes/publicLeadRoutes.js";
 import { handleReportsRoute } from "./routes/reportsRoutes.js";
 import { handleSavedViewsRoute } from "./routes/savedViewsRoutes.js";
 import { handleStorageRoute } from "./routes/storageRoutes.js";
+import { handleSyncRoute } from "./routes/syncRoutes.js";
 import { handleTemplatesRoute } from "./routes/templatesRoutes.js";
 import { handleUsersRoute } from "./routes/usersRoutes.js";
 
@@ -87,6 +88,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     // 5. Storage (Cloudflare R2 + 9 GB cap), Checklist, Saved Views, Deletion Requests, Reports/Custom Fields, Audit, RPCs, Users, and CRUD Data
     const routed =
       (await handleStorageRoute(req, url, apiPath, db, currentSale)) ??
+      (await handleSyncRoute(req, url, apiPath, db, currentSale)) ??
       (await handleChecklistRoute(req, url, apiPath, db, currentSale)) ??
       (await handleSavedViewsRoute(req, url, apiPath, db, currentSale)) ??
       (await handleDeletionRequestsRoute(req, url, apiPath, db, currentSale)) ??

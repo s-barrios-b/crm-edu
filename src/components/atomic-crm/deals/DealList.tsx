@@ -30,7 +30,7 @@ import { OnlyMineInput } from "./OnlyMineInput";
 
 const DealList = () => {
   const { identity } = useGetIdentity();
-  const { dealCategories } = useConfigurationContext();
+  const { dealCategories, periods, activePeriod } = useConfigurationContext();
   const translate = useTranslate();
   const { canAccess: canAccessSalesList, isPending } = useCanAccess({
     resource: "sales",
@@ -39,8 +39,20 @@ const DealList = () => {
 
   if (!identity) return null;
 
+  const periodChoices = (periods ?? ["2026-2", "2027-1"]).map((p) => ({
+    id: p,
+    name: `Periodo ${p}`,
+  }));
+
   const dealFilters = [
     <SearchInput source="q" alwaysOn />,
+    <AutocompleteInput
+      source="period"
+      label={false}
+      placeholder="Periodo"
+      choices={periodChoices}
+      alwaysOn
+    />,
     <ReferenceInput source="company_id" reference="companies">
       <AutocompleteInput
         label={false}
@@ -82,6 +94,7 @@ const DealList = () => {
     <List
       perPage={100}
       filter={{ "archived_at@is": null }}
+      filterDefaultValues={{ period: activePeriod ?? "2026-2" }}
       title={false}
       sort={{ field: "index", order: "DESC" }}
       filters={dealFilters}

@@ -18,7 +18,7 @@ import { ActiveFilterButton } from "../misc/ActiveFilterButton";
 import { AccountManagerFilter } from "../sales/AccountManagerInput";
 
 export const ContactListFilter = () => {
-  const { dealStages, noteStatuses } = useConfigurationContext();
+  const { dealStages, noteStatuses, periods } = useConfigurationContext();
   const isMobile = useIsMobile();
   const { identity } = useGetIdentity();
   const translate = useTranslate();
@@ -88,6 +88,18 @@ export const ContactListFilter = () => {
           }}
           size={isMobile ? "lg" : undefined}
         />
+      </FilterCategory>
+
+      <FilterCategory label="Periodo / Cohorte" icon={<Clock />}>
+        {(periods ?? ["2026-2", "2027-1"]).map((period) => (
+          <ToggleFilterButton
+            key={period}
+            className="w-auto md:w-full justify-between h-10 md:h-8"
+            label={period}
+            value={{ latest_deal_period: period }}
+            size={isMobile ? "lg" : undefined}
+          />
+        ))}
       </FilterCategory>
 
       <FilterCategory label="Etapa del embudo" icon={<Kanban />}>

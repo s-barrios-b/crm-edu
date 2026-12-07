@@ -15,6 +15,8 @@ export interface ConfigurationContextValue {
   noteStatuses: NoteStatus[];
   taskTypes: LabeledValue[];
   title: string;
+  periods?: string[];
+  activePeriod?: string;
   darkModeLogo: string;
   lightModeLogo: string;
 }

@@ -89,11 +89,12 @@ function escapeCsvCell(value: unknown): string {
 export const ConsolidatedReportsPage = () => {
   const notify = useNotify();
   const queryClient = useQueryClient();
-  const { dealStages } = useConfigurationContext();
+  const { dealStages, periods } = useConfigurationContext();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [salesId, setSalesId] = useState("");
   const [stage, setStage] = useState("");
+  const [period, setPeriod] = useState("");
   const [fieldKey, setFieldKey] = useState("");
   const [fieldValue, setFieldValue] = useState("");
   const [selectedViewId, setSelectedViewId] = useState("");
@@ -216,12 +217,13 @@ export const ConsolidatedReportsPage = () => {
     if (to) sp.set("to", to);
     if (salesId) sp.set("salesId", salesId);
     if (stage) sp.set("stage", stage);
+    if (period) sp.set("period", period);
     if (fieldKey && fieldValue) {
       sp.set("fieldKey", fieldKey);
       sp.set("fieldValue", fieldValue);
     }
     return sp.toString();
-  }, [from, to, salesId, stage, fieldKey, fieldValue]);
+  }, [from, to, salesId, stage, period, fieldKey, fieldValue]);
 
   const { data, isPending } = useQuery({
     queryKey: ["reports-summary", queryParams],
@@ -520,6 +522,21 @@ export const ConsolidatedReportsPage = () => {
                     {dealStages.map((st) => (
                       <option key={st.value} value={st.value}>
                         {st.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label className="text-xs">Periodo</Label>
+                  <select
+                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                    value={period}
+                    onChange={(e) => setPeriod(e.target.value)}
+                  >
+                    <option value="">Todos los periodos</option>
+                    {(periods ?? ["2026-2", "2027-1"]).map((p) => (
+                      <option key={p} value={p}>
+                        {p}
                       </option>
                     ))}
                   </select>

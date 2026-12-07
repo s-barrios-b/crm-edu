@@ -89,6 +89,7 @@ export const READABLE_RESOURCES = {
     "latest_deal_id",
     "latest_deal_stage",
     "latest_deal_name",
+    "latest_deal_period",
     "nb_deals",
   ],
   contact_notes: [
@@ -115,6 +116,7 @@ export const READABLE_RESOURCES = {
     "expected_closing_date",
     "sales_id",
     "index",
+    "period",
     "custom_values",
   ],
   deal_notes: [

@@ -61,14 +61,29 @@ const DealLinkedToInputs = () => {
 };
 
 const DealMiscInputs = () => {
-  const { dealStages, dealCategories } = useConfigurationContext();
+  const { dealStages, dealCategories, periods, activePeriod } =
+    useConfigurationContext();
   const translate = useTranslate();
+  const periodChoices = (periods ?? ["2026-2", "2027-1"]).map((p) => ({
+    value: p,
+    label: p,
+  }));
   return (
     <div className="flex flex-col gap-4 flex-1">
       <h6 className="text-lg font-semibold">
         {translate("resources.deals.field_categories.misc")}
       </h6>
 
+      <SelectInput
+        source="period"
+        label="Periodo / Cohorte"
+        choices={periodChoices}
+        optionText="label"
+        optionValue="value"
+        defaultValue={activePeriod ?? "2026-2"}
+        helperText={false}
+        validate={required()}
+      />
       <AutocompleteArrayInput
         source="categories"
         choices={dealCategories}

@@ -28,6 +28,8 @@ const ACTION_LABELS: Record<string, string> = {
   merge: "Fusión de contactos",
   web_lead_captured: "Captado por formulario web",
   checklist_updated: "Checklist documental actualizado",
+  stage_changed: "Cambio de etapa en el embudo",
+  deal_created: "Proceso creado en el embudo",
 };
 
 function formatChangesDetail(

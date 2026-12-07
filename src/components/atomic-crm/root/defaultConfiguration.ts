@@ -36,6 +36,9 @@ export const defaultDealStages = [
 
 export const defaultDealPipelineStatuses = ["matriculado"];
 
+export const defaultPeriods = ["2026-2", "2027-1"];
+export const defaultActivePeriod = "2026-2";
+
 export const defaultDealCategories = [
   { value: "maestria", label: "Maestría" },
   { value: "doctorado", label: "Doctorado" },
@@ -69,6 +72,8 @@ export const defaultConfiguration: ConfigurationContextValue = {
   noteStatuses: defaultNoteStatuses,
   taskTypes: defaultTaskTypes,
   title: defaultTitle,
+  periods: defaultPeriods,
+  activePeriod: defaultActivePeriod,
   darkModeLogo: defaultDarkModeLogo,
   lightModeLogo: defaultLightModeLogo,
 };
