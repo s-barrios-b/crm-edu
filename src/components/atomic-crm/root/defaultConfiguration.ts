@@ -53,14 +53,15 @@ export const defaultNoteStatuses = [
 
 export const defaultTaskTypes = [
   { value: "none", label: "Ninguno" },
+  { value: "call", label: "Llamada" },
+  { value: "whatsapp", label: "WhatsApp" },
   { value: "email", label: "Correo" },
-  { value: "demo", label: "Demo" },
-  { value: "lunch", label: "Almuerzo" },
   { value: "meeting", label: "Reunión" },
   { value: "follow-up", label: "Seguimiento" },
+  { value: "demo", label: "Demo" },
+  { value: "lunch", label: "Almuerzo" },
   { value: "thank-you", label: "Agradecimiento" },
   { value: "ship", label: "Envío" },
-  { value: "call", label: "Llamada" },
 ];
 
 export const defaultConfiguration: ConfigurationContextValue = {

@@ -88,6 +88,7 @@ export type Contact = {
   first_name: string;
   last_name: string;
   title: string;
+  address?: string | null;
   company_id?: Identifier | null;
   email_jsonb: EmailAndType[];
   avatar?: Partial<RAFile>;

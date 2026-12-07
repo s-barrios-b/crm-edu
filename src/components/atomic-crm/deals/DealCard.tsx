@@ -5,14 +5,29 @@ import { Card, CardContent } from "@/components/ui/card";
 
 import { CompanyAvatar } from "../companies/CompanyAvatar";
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import type { Deal } from "../types";
 import { formatDealCategories } from "./dealUtils";
 
-export const DealCard = ({ deal, index }: { deal: Deal; index: number }) => {
+export const DealCard = ({
+  deal,
+  index,
+  readOnly = false,
+}: {
+  deal: Deal;
+  index: number;
+  readOnly?: boolean;
+}) => {
+  const { isDealReadOnly } = usePeriodContext();
   if (!deal) return null;
+  const dragDisabled = readOnly || isDealReadOnly(deal);
 
   return (
-    <Draggable draggableId={String(deal.id)} index={index}>
+    <Draggable
+      draggableId={String(deal.id)}
+      index={index}
+      isDragDisabled={dragDisabled}
+    >
       {(provided, snapshot) => (
         <DealCardContent provided={provided} snapshot={snapshot} deal={deal} />
       )}

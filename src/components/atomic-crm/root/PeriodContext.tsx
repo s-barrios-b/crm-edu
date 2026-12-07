@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { useCanAccess } from "ra-core";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -21,10 +23,21 @@ export interface PeriodItem {
 
 interface PeriodContextValue {
   periods: PeriodItem[];
+  openPeriods: PeriodItem[];
   selectedPeriod: string;
   setSelectedPeriod: (code: string) => void;
   activePeriodObj: PeriodItem | undefined;
   isSelectedPeriodClosed: boolean;
+  isAdmin: boolean;
+  isReadOnlyForUser: boolean;
+  isPeriodClosedForUser: (periodCode?: string | null) => boolean;
+  isContactReadOnly: (
+    contact?: {
+      latest_deal_period?: string | null;
+      custom_values?: Record<string, unknown>;
+    } | null,
+  ) => boolean;
+  isDealReadOnly: (deal?: { period?: string | null } | null) => boolean;
   isPending: boolean;
 }
 
@@ -32,17 +45,28 @@ const STORAGE_KEY = "crm_edu.selected_period";
 
 const PeriodContext = createContext<PeriodContextValue>({
   periods: [],
+  openPeriods: [],
   selectedPeriod: "2026-2",
   setSelectedPeriod: () => {},
   activePeriodObj: undefined,
   isSelectedPeriodClosed: false,
+  isAdmin: false,
+  isReadOnlyForUser: false,
+  isPeriodClosedForUser: () => false,
+  isContactReadOnly: () => false,
+  isDealReadOnly: () => false,
   isPending: false,
 });
 
 export const PeriodProvider = ({ children }: { children: ReactNode }) => {
+  const { canAccess: isAdmin = false } = useCanAccess({
+    resource: "configuration",
+    action: "edit",
+  });
+
   const { data: periods = [], isPending } = useQuery({
     queryKey: ["periods"],
-    staleTime: 60_000,
+    staleTime: 30_000,
     queryFn: async () => {
       const res = await fetch("/api/periods", { credentials: "include" });
       if (!res.ok) return [] as PeriodItem[];
@@ -77,26 +101,80 @@ export const PeriodProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [periods, selectedPeriod]);
 
-  const setSelectedPeriod = (code: string) => {
+  const setSelectedPeriod = useCallback((code: string) => {
     setSelectedPeriodState(code);
     try {
       sessionStorage.setItem(STORAGE_KEY, code);
     } catch {
       // Ignore storage error
     }
-  };
+  }, []);
 
   const value = useMemo<PeriodContextValue>(() => {
+    const openPeriods = periods.filter((p) => p.status === "open");
     const activePeriodObj = periods.find((p) => p.code === selectedPeriod);
+    const isSelectedPeriodClosed = activePeriodObj?.status === "closed";
+    const hasNoOpenPeriods = periods.length > 0 && openPeriods.length === 0;
+    const isReadOnlyForUser =
+      !isAdmin && (isSelectedPeriodClosed || hasNoOpenPeriods);
+
+    const isPeriodClosedForUser = (periodCode?: string | null): boolean => {
+      if (isAdmin) return false;
+      const code = periodCode?.trim();
+      if (code) {
+        const found = periods.find((p) => p.code === code);
+        if (found) return found.status === "closed";
+      }
+      return isReadOnlyForUser;
+    };
+
+    const isContactReadOnly = (
+      contact?: {
+        latest_deal_period?: string | null;
+        custom_values?: Record<string, unknown>;
+      } | null,
+    ): boolean => {
+      if (isAdmin) return false;
+      if (hasNoOpenPeriods) return true;
+      if (selectedPeriod !== "all" && isSelectedPeriodClosed) return true;
+      const dealPeriod = contact?.latest_deal_period?.trim();
+      const customCohorte = String(
+        contact?.custom_values?.cohorte ?? "",
+      ).trim();
+      const effectiveCode = dealPeriod || customCohorte;
+      if (effectiveCode) {
+        const found = periods.find((p) => p.code === effectiveCode);
+        if (found) return found.status === "closed";
+      }
+      return false;
+    };
+
+    const isDealReadOnly = (
+      deal?: { period?: string | null } | null,
+    ): boolean => {
+      if (isAdmin) return false;
+      if (hasNoOpenPeriods) return true;
+      if (deal?.period) {
+        return isPeriodClosedForUser(deal.period);
+      }
+      return isReadOnlyForUser;
+    };
+
     return {
       periods,
+      openPeriods,
       selectedPeriod: selectedPeriod || "2026-2",
       setSelectedPeriod,
       activePeriodObj,
-      isSelectedPeriodClosed: activePeriodObj?.status === "closed",
+      isSelectedPeriodClosed,
+      isAdmin,
+      isReadOnlyForUser,
+      isPeriodClosedForUser,
+      isContactReadOnly,
+      isDealReadOnly,
       isPending,
     };
-  }, [isPending, periods, selectedPeriod]);
+  }, [isAdmin, isPending, periods, selectedPeriod, setSelectedPeriod]);
 
   return (
     <PeriodContext.Provider value={value}>{children}</PeriodContext.Provider>

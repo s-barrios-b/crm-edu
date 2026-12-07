@@ -11,7 +11,9 @@ import {
 } from "ra-core";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
+import { Lock } from "lucide-react";
 import { FormToolbar } from "../layout/FormToolbar";
+import { usePeriodContext } from "../root/PeriodContext";
 import type { Deal } from "../types";
 import { DealInputs } from "./DealInputs";
 
@@ -19,6 +21,7 @@ export const DealCreate = ({ open }: { open: boolean }) => {
   const redirect = useRedirect();
   const dataProvider = useDataProvider();
   const { data: allDeals } = useListContext<Deal>();
+  const { isReadOnlyForUser } = usePeriodContext();
 
   const handleClose = () => {
     redirect("/deals");
@@ -75,20 +78,33 @@ export const DealCreate = ({ open }: { open: boolean }) => {
   return (
     <Dialog open={open} onOpenChange={() => handleClose()}>
       <DialogContent className="lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0">
-        <CreateBase resource="deals" mutationOptions={{ onSuccess }}>
-          <CreateHeader />
-          <Form
-            defaultValues={{
-              sales_id: identity?.id,
-              contact_ids: [],
-              amount: 0,
-              index: 0,
-            }}
-          >
-            <DealInputs />
-            <FormToolbar />
-          </Form>
-        </CreateBase>
+        {isReadOnlyForUser ? (
+          <div className="py-8 flex flex-col items-center text-center gap-3">
+            <Lock className="h-8 w-8 text-amber-600" />
+            <DialogTitle className="text-lg font-semibold">
+              Periodo cerrado (Solo lectura)
+            </DialogTitle>
+            <p className="text-sm text-muted-foreground max-w-md">
+              No puedes crear nuevos procesos mientras el periodo esté cerrado.
+              Selecciona un periodo abierto o solicita apoyo a un administrador.
+            </p>
+          </div>
+        ) : (
+          <CreateBase resource="deals" mutationOptions={{ onSuccess }}>
+            <CreateHeader />
+            <Form
+              defaultValues={{
+                sales_id: identity?.id,
+                contact_ids: [],
+                amount: 0,
+                index: 0,
+              }}
+            >
+              <DealInputs />
+              <FormToolbar />
+            </Form>
+          </CreateBase>
+        )}
       </DialogContent>
     </Dialog>
   );

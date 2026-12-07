@@ -8,6 +8,7 @@ import {
   sendEmail,
   type EmailAttachmentInput,
 } from "./mailer.js";
+import { assertContactWritableBySale } from "./periodGuard.js";
 
 const CAL_API_BASE = "https://api.cal.com/v2";
 
@@ -258,6 +259,15 @@ export async function handleCalRoute(
       );
     }
 
+    if (body.contactId != null) {
+      const blocked = await assertContactWritableBySale(
+        getDb(),
+        body.contactId,
+        currentSale,
+      );
+      if (blocked) return blocked;
+    }
+
     const eventTypeId = await resolveCalEventTypeId(apiKey);
     const bookingPayload: Record<string, unknown> = {
       eventTypeId,
@@ -422,6 +432,15 @@ export async function handleEmailRoute(
       );
     }
 
+    if (body.contactId != null) {
+      const blocked = await assertContactWritableBySale(
+        getDb(),
+        body.contactId,
+        currentSale,
+      );
+      if (blocked) return blocked;
+    }
+
     const attachments = Array.isArray(body.attachments)
       ? body.attachments.filter(
           (a) =>
@@ -535,6 +554,12 @@ export async function handleEmailRoute(
     }
 
     const db = getDb();
+    const blocked = await assertContactWritableBySale(
+      db,
+      contactId,
+      currentSale,
+    );
+    if (blocked) return blocked;
     const noteText = [
       `💬 WhatsApp enviado${phone ? ` a ${phone}` : ""}`,
       message,

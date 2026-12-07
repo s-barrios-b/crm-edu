@@ -14,17 +14,23 @@ import { Input } from "@/components/ui/input";
 import { findDealLabel } from "../deals/dealUtils";
 import { getStageBadgeClassName } from "../misc/stageMilestoneUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import type { Contact, Deal } from "../types";
 
 export const ContactPipelineSection = ({
   contact,
+  readOnly = false,
   onNavigateAway,
 }: {
   contact: Contact;
+  readOnly?: boolean;
   onNavigateAway?: () => void;
 }) => {
   const { dealStages, dealCategories, activePeriod } =
     useConfigurationContext();
+  const { selectedPeriod, isReadOnlyForUser, isDealReadOnly } =
+    usePeriodContext();
+  const isSectionReadOnly = readOnly || isReadOnlyForUser;
   const dataProvider = useDataProvider();
   const queryClient = useQueryClient();
   const notify = useNotify();
@@ -35,9 +41,7 @@ export const ContactPipelineSection = ({
   const [creating, setCreating] = useState(false);
 
   const defaultPrograma = String(
-    contact.custom_values?.programa_posgrado ||
-      contact.custom_values?.nivel_posgrado ||
-      "Posgrado CUC",
+    contact.custom_values?.programa_posgrado || "Posgrado CUC",
   );
   const defaultName = `${defaultPrograma} — ${[
     contact.first_name,
@@ -143,7 +147,11 @@ export const ContactPipelineSection = ({
           contact_ids: [contact.id],
           categories: [newDealCategory],
           stage: newDealStage,
-          period: activePeriod ?? "2026-2",
+          period:
+            cohorte ||
+            (selectedPeriod && selectedPeriod !== "all"
+              ? selectedPeriod
+              : (activePeriod ?? "2026-2")),
           sales_id: contact.sales_id,
           custom_values: {
             ...(programa ? { programa_negocio: programa } : {}),
@@ -168,7 +176,7 @@ export const ContactPipelineSection = ({
     return (
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground py-1">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        Cargando postulaciones...
+        Cargando procesos...
       </div>
     );
   }
@@ -180,24 +188,27 @@ export const ContactPipelineSection = ({
           <span className="text-xs text-muted-foreground">
             Sin proceso activo en el embudo
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2 text-xs cursor-pointer"
-            onClick={() => {
-              setNewDealName(defaultName);
-              setCreatingOpen(true);
-            }}
-          >
-            <Plus className="h-3.5 w-3.5 mr-1" />
-            Nuevo proceso
-          </Button>
+          {!isSectionReadOnly ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs cursor-pointer"
+              onClick={() => {
+                setNewDealName(defaultName);
+                setCreatingOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5 mr-1" />
+              Nuevo proceso
+            </Button>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-2">
           {deals.map((deal) => {
             const isUpdating = updatingDealId === deal.id;
+            const dealLocked = isSectionReadOnly || isDealReadOnly(deal);
             return (
               <div
                 key={deal.id}
@@ -217,29 +228,38 @@ export const ContactPipelineSection = ({
                   {isUpdating ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                   ) : null}
-                  <select
-                    aria-label={`Etapa de ${deal.name}`}
-                    disabled={isUpdating}
-                    value={deal.stage}
-                    onChange={(e) => handleStageChange(deal, e.target.value)}
-                    className={`h-7 rounded-md border px-2 text-xs font-semibold cursor-pointer focus:outline-none ${getStageBadgeClassName(deal.stage)}`}
-                  >
-                    {dealStages.map((st) => (
-                      <option
-                        key={st.value}
-                        value={st.value}
-                        className="bg-background text-foreground font-normal"
-                      >
-                        {st.label}
-                      </option>
-                    ))}
-                  </select>
+                  {dealLocked ? (
+                    <span
+                      className={`inline-flex items-center h-7 rounded-md border px-2 text-xs font-semibold opacity-80 ${getStageBadgeClassName(deal.stage)}`}
+                      title="Periodo cerrado (solo lectura)"
+                    >
+                      {findDealLabel(dealStages, deal.stage) ?? deal.stage}
+                    </span>
+                  ) : (
+                    <select
+                      aria-label={`Etapa de ${deal.name}`}
+                      disabled={isUpdating}
+                      value={deal.stage}
+                      onChange={(e) => handleStageChange(deal, e.target.value)}
+                      className={`h-7 rounded-md border px-2 text-xs font-semibold cursor-pointer focus:outline-none ${getStageBadgeClassName(deal.stage)}`}
+                    >
+                      {dealStages.map((st) => (
+                        <option
+                          key={st.value}
+                          value={st.value}
+                          className="bg-background text-foreground font-normal"
+                        >
+                          {st.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
             );
           })}
 
-          {!creatingOpen ? (
+          {!creatingOpen && !isSectionReadOnly ? (
             <Button
               type="button"
               variant="ghost"

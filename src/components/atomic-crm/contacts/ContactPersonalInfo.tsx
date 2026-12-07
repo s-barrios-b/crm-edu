@@ -3,7 +3,7 @@ import { useRecordContext, useTranslate, WithRecord } from "ra-core";
 import { ArrayField } from "@/components/admin/array-field";
 import { SingleFieldList } from "@/components/admin/single-field-list";
 import { EmailField } from "@/components/admin/email-field";
-import { Mail, Phone, Linkedin, Check } from "lucide-react";
+import { Mail, Phone, Linkedin, Check, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   contactGender,
@@ -53,6 +53,12 @@ export const ContactPersonalInfo = () => {
           <PhoneRow />
         </SingleFieldList>
       </ArrayField>
+      {record.address && (
+        <PersonalInfoRow
+          icon={<MapPin className="w-4 h-4 text-muted-foreground shrink-0" />}
+          primary={<span>{record.address}</span>}
+        />
+      )}
       {contactGender
         .map((genderOption) => {
           if (record.gender === genderOption.value) {

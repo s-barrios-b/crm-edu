@@ -8,11 +8,18 @@ const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
 const rateLimitBuckets = new Map<string, number[]>();
 
-const DEFAULT_NIVELES = ["Maestría", "Doctorado"];
+const DEFAULT_NIVELES = [
+  "Pregrado",
+  "Especialización",
+  "Maestría",
+  "Doctorado",
+];
 
 const DEFAULT_PROGRAMAS = ["Maestría en Educación", "Doctorado en Educación"];
 
 const DEFAULT_MODALIDADES = ["Presencial", "Virtual", "Híbrida"];
+
+const DEFAULT_COHORTES = ["2026-2", "2027-1"];
 
 export function resetPublicLeadRateLimitForTests(): void {
   rateLimitBuckets.clear();
@@ -142,23 +149,34 @@ export async function handlePublicLeadRoute(
     return null;
   }
 
-  // GET /api/public/lead-options — Public dropdown choices synced from custom_fields
+  // GET /api/public/lead-options — Public dropdown choices synced from custom_fields & open periods
   if (apiPath === "/public/lead-options" && req.method === "GET") {
-    const { rows } = await db.query<{
-      key: string;
-      options_json: string[] | null;
-    }>(
-      `SELECT key, options_json
-       FROM public.custom_fields
-       WHERE active = true
-         AND key IN ('nivel_posgrado', 'programa_posgrado', 'modalidad')`,
-    );
+    const [{ rows }, { rows: periodRows }] = await Promise.all([
+      db.query<{
+        key: string;
+        options_json: string[] | null;
+      }>(
+        `SELECT key, options_json
+         FROM public.custom_fields
+         WHERE active = true
+           AND key IN ('nivel_posgrado', 'programa_posgrado', 'modalidad')`,
+      ),
+      db
+        .query<{ code: string }>(
+          `SELECT code
+           FROM public.periods
+           WHERE status = 'open'
+           ORDER BY is_default DESC, code DESC`,
+        )
+        .catch(() => ({ rows: [] as Array<{ code: string }> })),
+    ]);
     const byKey = new Map(
       rows.map((r) => [
         r.key,
         Array.isArray(r.options_json) ? r.options_json.filter(Boolean) : [],
       ]),
     );
+    const openCohortes = periodRows.map((p) => p.code).filter(Boolean);
     return jsonResponse({
       data: {
         niveles: byKey.get("nivel_posgrado")?.length
@@ -170,6 +188,7 @@ export async function handlePublicLeadRoute(
         modalidades: byKey.get("modalidad")?.length
           ? byKey.get("modalidad")
           : DEFAULT_MODALIDADES,
+        cohortes: openCohortes.length ? openCohortes : DEFAULT_COHORTES,
       },
     });
   }
@@ -330,9 +349,9 @@ export async function handlePublicLeadRoute(
       );
       contactId = Number(insertedContacts[0].id);
 
-      const dealName = `${programaPosgrado || nivelPosgrado || "Posgrado CUC"} — ${firstName} ${lastName}`;
+      const dealName = `${programaPosgrado || "Posgrado CUC"} — ${firstName} ${lastName}`;
       const dealCategory = normalizeDealCategory(
-        nivelPosgrado || programaPosgrado,
+        programaPosgrado || nivelPosgrado,
       );
       const dealCustom = {
         ...(programaPosgrado ? { programa_negocio: programaPosgrado } : {}),

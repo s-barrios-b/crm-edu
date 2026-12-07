@@ -9,9 +9,11 @@ import { InfinitePagination } from "../misc/InfinitePagination";
 export const NotesIterator = ({
   reference,
   showStatus,
+  readOnly = false,
 }: {
   reference: "contacts" | "deals";
   showStatus?: boolean;
+  readOnly?: boolean;
 }) => {
   const { isPending, error, data = [] } = useListContext();
 
@@ -19,12 +21,19 @@ export const NotesIterator = ({
 
   return (
     <div className="mt-4">
-      <NoteCreate reference={reference} showStatus={showStatus} />
+      {!readOnly ? (
+        <NoteCreate reference={reference} showStatus={showStatus} />
+      ) : null}
       {data.length > 0 && (
         <div className="mt-4 space-y-4">
           {data.map((note, index) => (
             <Fragment key={note.id}>
-              <Note note={note} isCompact={index > 0} showStatus={showStatus} />
+              <Note
+                note={note}
+                isCompact={index > 0}
+                showStatus={showStatus}
+                readOnly={readOnly}
+              />
               {index < data.length - 1 && <Separator />}
             </Fragment>
           ))}

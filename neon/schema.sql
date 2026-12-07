@@ -657,6 +657,7 @@ from public.companies c
 group by c.id;
 
 alter table public.contacts add column if not exists custom_values jsonb not null default '{}'::jsonb;
+alter table public.contacts add column if not exists address text;
 alter table public.deals add column if not exists custom_values jsonb not null default '{}'::jsonb;
 alter table public.deals add column if not exists period text not null default '2026-2';
 create index if not exists deals_period_idx on public.deals using btree (period);
@@ -692,7 +693,8 @@ select
     ld.period as latest_deal_period,
     ld.custom_values->>'programa_negocio' as latest_deal_program,
     lm.created_at as last_modified_at,
-    lm.sales_name as last_modified_by_name
+    lm.sales_name as last_modified_by_name,
+    co.address
 from public.contacts co
     left join public.tasks t on co.id = t.contact_id
     left join public.companies c on co.company_id = c.id
@@ -776,18 +778,23 @@ create table if not exists public.custom_fields (
 
 insert into public.custom_fields (key, label, entity_type, field_type, options_json, is_base, is_metric, active)
 values
-    ('nivel_posgrado', 'Nivel de posgrado', 'contact', 'select', '["Maestría","Doctorado"]'::jsonb, true, true, true),
+    ('nivel_posgrado', 'Nivel de estudios', 'contact', 'select', '["Pregrado","Especialización","Maestría","Doctorado"]'::jsonb, true, true, true),
     ('programa_posgrado', 'Programa de interés', 'contact', 'select', '["Maestría en Educación","Doctorado en Educación"]'::jsonb, true, true, true),
     ('modalidad', 'Modalidad', 'contact', 'select', '["Presencial","Virtual","Híbrida"]'::jsonb, true, true, true),
-    ('cohorte', 'Cohorte / Periodo', 'contact', 'text', '[]'::jsonb, true, true, true),
+    ('cohorte', 'Cohorte / Periodo', 'contact', 'select', '[]'::jsonb, true, true, true),
     ('canal_captacion', 'Canal de captación', 'contact', 'select', '["Web institucional","Redes sociales","Feria / Evento","Referido","Convenio empresarial","Otro"]'::jsonb, true, true, true),
     ('programa_negocio', 'Programa de posgrado', 'deal', 'select', '["Maestría en Educación","Doctorado en Educación"]'::jsonb, true, true, true),
-    ('cohorte_negocio', 'Cohorte / Periodo', 'deal', 'text', '[]'::jsonb, true, true, true)
+    ('cohorte_negocio', 'Cohorte / Periodo', 'deal', 'select', '[]'::jsonb, true, true, true)
 on conflict (key) do nothing;
 
 update public.custom_fields
-set options_json = '["Maestría","Doctorado"]'::jsonb
+set label = 'Nivel de estudios',
+    options_json = '["Pregrado","Especialización","Maestría","Doctorado"]'::jsonb
 where key = 'nivel_posgrado';
+
+update public.custom_fields
+set field_type = 'select'
+where key in ('cohorte', 'cohorte_negocio');
 
 update public.custom_fields
 set options_json = '["Maestría en Educación","Doctorado en Educación"]'::jsonb

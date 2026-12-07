@@ -6,6 +6,7 @@ import {
   History,
   Kanban,
   ListChecks,
+  Lock,
   Mail,
   Maximize2,
   MessageSquareText,
@@ -34,7 +35,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CompanyAvatar } from "../companies/CompanyAvatar";
 import { AuditHistoryPanel } from "../misc/AuditHistoryPanel";
 import { useCustomFields } from "../misc/CustomFieldsInputs";
+import { Status } from "../misc/Status";
 import { NoteCreate, NotesIterator } from "../notes";
+import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import { AddTask } from "../tasks/AddTask";
 import { TasksIterator } from "../tasks/TasksIterator";
 import type { Contact } from "../types";
@@ -47,6 +51,7 @@ import { ContactMergeButton } from "./ContactMergeButton";
 import { ContactPersonalInfo } from "./ContactPersonalInfo";
 import { ContactPipelineSection } from "./ContactPipelineSection";
 import { ExportVCardButton } from "./ExportVCardButton";
+import { TagsList } from "./TagsList";
 import { TagsListEdit } from "./TagsListEdit";
 import { useTrackRecentContact } from "./useRecentContacts";
 
@@ -62,6 +67,8 @@ export const ContactDetailView = ({
   const translate = useTranslate();
   const { record, isPending } = useShowContext<Contact>();
   const { data: customFields } = useCustomFields("contact");
+  const { noteStatuses } = useConfigurationContext();
+  const { isContactReadOnly } = usePeriodContext();
   useTrackRecentContact();
 
   if (isPending || !record) {
@@ -89,6 +96,8 @@ export const ContactDetailView = ({
   });
 
   const taskCount = record.nb_tasks ?? 0;
+  const readOnly = isContactReadOnly(record);
+  const statusObj = noteStatuses.find((s) => s.value === record.status);
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -117,16 +126,29 @@ export const ContactDetailView = ({
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap justify-end">
-          <EditButton label="resources.contacts.action.edit" />
+          {readOnly ? (
+            <Badge
+              variant="secondary"
+              className="gap-1 text-xs border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+            >
+              <Lock className="h-3 w-3" />
+              Solo lectura
+            </Badge>
+          ) : null}
+          {!readOnly ? (
+            <EditButton label="resources.contacts.action.edit" />
+          ) : null}
           <ExportVCardButton />
-          <ContactMergeButton />
-          <DeleteButton
-            className="h-8 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive!"
-            size="sm"
-            mutationOptions={
-              mode === "peek" && onClose ? { onSuccess: onClose } : undefined
-            }
-          />
+          {!readOnly ? <ContactMergeButton /> : null}
+          {!readOnly ? (
+            <DeleteButton
+              className="h-8 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive!"
+              size="sm"
+              mutationOptions={
+                mode === "peek" && onClose ? { onSuccess: onClose } : undefined
+              }
+            />
+          ) : null}
           {mode === "peek" && onClose ? (
             <Button
               type="button"
@@ -144,6 +166,15 @@ export const ContactDetailView = ({
 
       {/* Scrollable Notion-style body */}
       <div className="flex-1 overflow-y-auto smooth-scrollbar px-6 sm:px-10 py-6 space-y-6">
+        {readOnly ? (
+          <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+            <Lock className="h-4 w-4 shrink-0" />
+            <span>
+              Este contacto pertenece a un <strong>periodo cerrado</strong>. Los
+              gestores solo tienen acceso de consulta y descarga.
+            </span>
+          </div>
+        ) : null}
         {/* Title & identity */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
@@ -193,13 +224,27 @@ export const ContactDetailView = ({
           >
             <ContactPipelineSection
               contact={record}
+              readOnly={readOnly}
               onNavigateAway={mode === "peek" ? onClose : undefined}
             />
           </PropertyRow>
 
           <PropertyRow icon={<Flame className="h-4 w-4" />} label="Temperatura">
             <div className="max-w-xs">
-              <ContactStatusSelector />
+              {readOnly ? (
+                <div className="inline-flex items-center gap-1.5 text-sm py-0.5">
+                  {record.status ? (
+                    <>
+                      <Status status={record.status} />
+                      <span>{statusObj?.label ?? record.status}</span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </div>
+              ) : (
+                <ContactStatusSelector />
+              )}
             </div>
           </PropertyRow>
 
@@ -216,7 +261,7 @@ export const ContactDetailView = ({
             icon={<TagIcon className="h-4 w-4" />}
             label={translate("resources.tags.name", { smart_count: 2 })}
           >
-            <TagsListEdit />
+            {readOnly ? <TagsList /> : <TagsListEdit />}
           </PropertyRow>
 
           {populatedCustomFields.length > 0 ? (
@@ -259,9 +304,11 @@ export const ContactDetailView = ({
         </div>
 
         {/* Quick actions: Cal.com, Email, WhatsApp */}
-        <div className="-mt-2">
-          <ContactIntegrationsActions />
-        </div>
+        {!readOnly ? (
+          <div className="-mt-2">
+            <ContactIntegrationsActions />
+          </div>
+        ) : null}
 
         <Separator />
 
@@ -300,10 +347,24 @@ export const ContactDetailView = ({
               disableSyncWithLocation
               storeKey={false}
               empty={
-                <NoteCreate reference="contacts" showStatus className="mt-2" />
+                readOnly ? (
+                  <p className="text-sm text-muted-foreground py-4">
+                    No hay notas registradas en este contacto.
+                  </p>
+                ) : (
+                  <NoteCreate
+                    reference="contacts"
+                    showStatus
+                    className="mt-2"
+                  />
+                )
               }
             >
-              <NotesIterator reference="contacts" showStatus />
+              <NotesIterator
+                reference="contacts"
+                showStatus
+                readOnly={readOnly}
+              />
             </InfiniteListBase>
           </TabsContent>
 
@@ -314,13 +375,13 @@ export const ContactDetailView = ({
               sort={{ field: "due_date", order: "ASC" }}
               perPage={1000}
             >
-              <TasksIterator />
+              <TasksIterator readOnly={readOnly} />
             </ReferenceManyField>
-            <AddTask />
+            {!readOnly ? <AddTask /> : null}
           </TabsContent>
 
           <TabsContent value="documents" className="mt-2">
-            <ContactChecklistPanel contactId={record.id} />
+            <ContactChecklistPanel contactId={record.id} readOnly={readOnly} />
           </TabsContent>
 
           <TabsContent value="history" className="mt-4">

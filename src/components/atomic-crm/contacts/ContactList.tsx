@@ -36,15 +36,28 @@ import { TopToolbar } from "../layout/TopToolbar";
 import { InfinitePagination } from "../misc/InfinitePagination";
 import MobileHeader from "../layout/MobileHeader";
 import { MobileContent } from "../layout/MobileContent";
+import { usePeriodContext } from "../root/PeriodContext";
 
 export const ContactList = () => {
   const { identity } = useGetIdentity();
+  const { periods, selectedPeriod } = usePeriodContext();
 
   if (!identity) return null;
+
+  const periodFilter =
+    periods.length > 0 && selectedPeriod && selectedPeriod !== "all"
+      ? {
+          "@or": {
+            latest_deal_period: selectedPeriod,
+            "custom_values@cs": JSON.stringify({ cohorte: selectedPeriod }),
+          },
+        }
+      : undefined;
 
   return (
     <List
       title={false}
+      filter={periodFilter}
       actions={<ContactListActions />}
       perPage={25}
       sort={{ field: "last_seen", order: "DESC" }}
@@ -84,23 +97,29 @@ const ContactListLayoutDesktop = () => {
   );
 };
 
-const ContactBulkActionButtons = () => (
-  <>
-    <SelectAllButton />
-    <BulkTagButton />
-    <BulkExportButton />
-    <BulkDeleteButton />
-  </>
-);
+const ContactBulkActionButtons = () => {
+  const { isReadOnlyForUser } = usePeriodContext();
+  return (
+    <>
+      <SelectAllButton />
+      {!isReadOnlyForUser ? <BulkTagButton /> : null}
+      <BulkExportButton />
+      {!isReadOnlyForUser ? <BulkDeleteButton /> : null}
+    </>
+  );
+};
 
-const ContactListActions = () => (
-  <TopToolbar>
-    <SortButton fields={["first_name", "last_name", "last_seen"]} />
-    <DataImportButton resource="contacts" />
-    <ExportButton exporter={exporter} />
-    <CreateButton />
-  </TopToolbar>
-);
+const ContactListActions = () => {
+  const { isReadOnlyForUser } = usePeriodContext();
+  return (
+    <TopToolbar>
+      <SortButton fields={["first_name", "last_name", "last_seen"]} />
+      {!isReadOnlyForUser ? <DataImportButton resource="contacts" /> : null}
+      <ExportButton exporter={exporter} />
+      {!isReadOnlyForUser ? <CreateButton /> : null}
+    </TopToolbar>
+  );
+};
 
 export const ContactListMobile = () => {
   const { identity } = useGetIdentity();

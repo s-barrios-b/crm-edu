@@ -1,4 +1,4 @@
-import { AlertTriangle, ExternalLink } from "lucide-react";
+import { AlertTriangle, ExternalLink, Lock } from "lucide-react";
 import {
   CreateBase,
   Form,
@@ -16,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 
 import { ContactInputs } from "./ContactInputs";
 import { FormToolbar } from "../layout/FormToolbar";
+import { usePeriodContext } from "../root/PeriodContext";
 import {
   cleanupContactForCreate,
   defaultEmailJsonb,
@@ -34,11 +35,34 @@ export const ContactCreate = ({
   mutationMode?: MutationMode;
 }) => {
   const { identity } = useGetIdentity();
+  const { isReadOnlyForUser } = usePeriodContext();
   const notify = useNotify();
   const redirect = useRedirect();
   const [create, { isPending: isForcing }] = useCreate();
   const [duplicate, setDuplicate] = useState<DuplicateContactInfo | null>(null);
   const lastPayloadRef = useRef<Record<string, unknown> | null>(null);
+
+  if (isReadOnlyForUser) {
+    return (
+      <div className="max-w-xl mx-auto mt-8">
+        <Card>
+          <CardContent className="py-8 flex flex-col items-center text-center gap-3">
+            <Lock className="h-8 w-8 text-amber-600" />
+            <h2 className="text-lg font-semibold">
+              Periodo cerrado (Solo lectura)
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              No puedes crear contactos en un periodo cerrado. Selecciona un
+              periodo abierto o contacta a un administrador.
+            </p>
+            <Button variant="outline" render={<Link to="/contacts" />}>
+              Volver a contactos
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const handleForceCreate = () => {
     if (!lastPayloadRef.current) return;

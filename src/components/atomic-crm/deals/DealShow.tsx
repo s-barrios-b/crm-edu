@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Archive, ArchiveRestore } from "lucide-react";
+import { Archive, ArchiveRestore, Lock } from "lucide-react";
 import {
   InfiniteListBase,
   ShowBase,
@@ -27,6 +27,7 @@ import { CustomFieldsDisplay } from "../misc/CustomFieldsDisplay";
 import { NoteCreate } from "../notes/NoteCreate";
 import { NotesIterator } from "../notes/NotesIterator";
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import type { Deal } from "../types";
 import { ContactList } from "./ContactList";
 import {
@@ -58,9 +59,11 @@ export const DealShow = ({ open, id }: { open: boolean; id?: string }) => {
 const DealShowContent = () => {
   const translate = useTranslate();
   const { dealStages, dealCategories } = useConfigurationContext();
+  const { isDealReadOnly } = usePeriodContext();
   const record = useRecordContext<Deal>();
   if (!record) return null;
   const closingDate = record.expected_closing_date;
+  const readOnly = isDealReadOnly(record);
 
   return (
     <>
@@ -78,8 +81,18 @@ const DealShowContent = () => {
               </ReferenceField>
               <h2 className="text-xl font-semibold">{record.name}</h2>
             </div>
-            <div className={`flex gap-2 ${record.archived_at ? "" : "pr-12"}`}>
-              {record.archived_at ? (
+            <div
+              className={`flex items-center gap-2 ${record.archived_at ? "" : "pr-12"}`}
+            >
+              {readOnly ? (
+                <Badge
+                  variant="secondary"
+                  className="gap-1 text-xs border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                >
+                  <Lock className="h-3 w-3" />
+                  Periodo cerrado · Solo lectura
+                </Badge>
+              ) : record.archived_at ? (
                 <>
                   <UnarchiveButton record={record} />
                   <DeleteButton />
@@ -181,9 +194,17 @@ const DealShowContent = () => {
                   perPage={25}
                   disableSyncWithLocation
                   storeKey={false}
-                  empty={<NoteCreate reference={"deals"} />}
+                  empty={
+                    readOnly ? (
+                      <p className="text-sm text-muted-foreground py-4">
+                        No hay notas registradas en este proceso.
+                      </p>
+                    ) : (
+                      <NoteCreate reference={"deals"} />
+                    )
+                  }
                 >
-                  <NotesIterator reference="deals" />
+                  <NotesIterator reference="deals" readOnly={readOnly} />
                 </InfiniteListBase>
               </TabsContent>
               <TabsContent value="history">

@@ -1,6 +1,7 @@
 import type { Pool } from "@neondatabase/serverless";
 import { recordAuditLog } from "../audit.js";
 import { jsonResponse, type SessionSale } from "../auth.js";
+import { assertContactWritableBySale } from "../periodGuard.js";
 import {
   deleteObjectFromR2,
   isR2Configured,
@@ -182,6 +183,13 @@ export async function handleChecklistRoute(
         400,
       );
     }
+
+    const periodBlocked = await assertContactWritableBySale(
+      db,
+      contactId,
+      currentSale,
+    );
+    if (periodBlocked) return periodBlocked;
 
     const baseItem = BASE_CHECKLIST_ITEMS.find((i) => i.item_key === itemKey);
     const { rows: existingRows } = await db.query<ChecklistDbRow>(

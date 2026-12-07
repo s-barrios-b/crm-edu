@@ -216,9 +216,9 @@ const ContactTableRow = ({
                 Abrir
               </span>
             </div>
-            {contact.title ? (
+            {contact.company_name || contact.title ? (
               <p className="text-xs text-muted-foreground truncate max-w-[210px]">
-                {contact.title}
+                {contact.company_name || contact.title}
               </p>
             ) : null}
           </div>

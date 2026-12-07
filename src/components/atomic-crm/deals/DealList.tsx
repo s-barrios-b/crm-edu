@@ -18,6 +18,7 @@ import { SearchInput } from "@/components/admin/search-input";
 
 import { DataImportButton } from "../dataImport/DataImportButton";
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import { TopToolbar } from "../layout/TopToolbar";
 import { AccountManagerInput } from "../sales/AccountManagerInput";
 import { DealArchivedList } from "./DealArchivedList";
@@ -30,7 +31,8 @@ import { OnlyMineInput } from "./OnlyMineInput";
 
 const DealList = () => {
   const { identity } = useGetIdentity();
-  const { dealCategories, periods, activePeriod } = useConfigurationContext();
+  const { dealCategories } = useConfigurationContext();
+  const { periods, selectedPeriod } = usePeriodContext();
   const translate = useTranslate();
   const { canAccess: canAccessSalesList, isPending } = useCanAccess({
     resource: "sales",
@@ -39,20 +41,8 @@ const DealList = () => {
 
   if (!identity) return null;
 
-  const periodChoices = (periods ?? ["2026-2", "2027-1"]).map((p) => ({
-    id: p,
-    name: `Periodo ${p}`,
-  }));
-
   const dealFilters = [
     <SearchInput source="q" alwaysOn />,
-    <AutocompleteInput
-      source="period"
-      label={false}
-      placeholder="Periodo"
-      choices={periodChoices}
-      alwaysOn
-    />,
     <ReferenceInput source="company_id" reference="companies">
       <AutocompleteInput
         label={false}
@@ -90,11 +80,17 @@ const DealList = () => {
         ]),
   ];
 
+  const permanentFilter = {
+    "archived_at@is": null,
+    ...(periods.length > 0 && selectedPeriod && selectedPeriod !== "all"
+      ? { period: selectedPeriod }
+      : {}),
+  };
+
   return (
     <List
       perPage={100}
-      filter={{ "archived_at@is": null }}
-      filterDefaultValues={{ period: activePeriod ?? "2026-2" }}
+      filter={permanentFilter}
       title={false}
       sort={{ field: "index", order: "DESC" }}
       filters={dealFilters}
@@ -137,14 +133,19 @@ const DealLayout = () => {
   );
 };
 
-const DealActions = () => (
-  <TopToolbar>
-    <FilterButton />
-    <DataImportButton resource="deals" />
-    <ExportButton />
-    <CreateButton label="resources.deals.action.new" />
-  </TopToolbar>
-);
+const DealActions = () => {
+  const { isReadOnlyForUser } = usePeriodContext();
+  return (
+    <TopToolbar>
+      <FilterButton />
+      {!isReadOnlyForUser ? <DataImportButton resource="deals" /> : null}
+      <ExportButton />
+      {!isReadOnlyForUser ? (
+        <CreateButton label="resources.deals.action.new" />
+      ) : null}
+    </TopToolbar>
+  );
+};
 
 /**
  *

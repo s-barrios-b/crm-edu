@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import { AutocompleteCompanyInput } from "../companies/AutocompleteCompanyInput.tsx";
 import { CustomFieldsInputs } from "../misc/CustomFieldsInputs";
 import { AutocompleteContactInput } from "../contacts/AutocompleteContactInput.tsx";
@@ -61,13 +62,28 @@ const DealLinkedToInputs = () => {
 };
 
 const DealMiscInputs = () => {
-  const { dealStages, dealCategories, periods, activePeriod } =
-    useConfigurationContext();
+  const {
+    dealStages,
+    dealCategories,
+    periods: fallbackPeriods,
+    activePeriod,
+  } = useConfigurationContext();
+  const { periods, openPeriods, selectedPeriod, isAdmin } = usePeriodContext();
   const translate = useTranslate();
-  const periodChoices = (periods ?? ["2026-2", "2027-1"]).map((p) => ({
-    value: p,
-    label: p,
-  }));
+  const selectablePeriods = isAdmin ? periods : openPeriods;
+  const periodChoices =
+    selectablePeriods.length > 0
+      ? selectablePeriods.map((p) => ({ value: p.code, label: p.code }))
+      : (fallbackPeriods ?? ["2026-2", "2027-1"]).map((p) => ({
+          value: p,
+          label: p,
+        }));
+  const defaultPeriodValue =
+    selectedPeriod &&
+    selectedPeriod !== "all" &&
+    periodChoices.some((c) => c.value === selectedPeriod)
+      ? selectedPeriod
+      : (periodChoices[0]?.value ?? activePeriod ?? "2026-2");
   return (
     <div className="flex flex-col gap-4 flex-1">
       <h6 className="text-lg font-semibold">
@@ -80,7 +96,7 @@ const DealMiscInputs = () => {
         choices={periodChoices}
         optionText="label"
         optionValue="value"
-        defaultValue={activePeriod ?? "2026-2"}
+        defaultValue={defaultPeriodValue}
         helperText={false}
         validate={required()}
       />

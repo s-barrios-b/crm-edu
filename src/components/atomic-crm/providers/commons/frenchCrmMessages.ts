@@ -79,6 +79,7 @@ export const frenchCrmMessages = {
         last_name: "Nom",
         last_seen: "Dernière activité",
         title: "Titre",
+        address: "Adresse",
         company_id: "Entreprise",
         email_jsonb: "Adresses e-mail",
         email: "E-mail",

@@ -1,6 +1,7 @@
 import type { Pool } from "@neondatabase/serverless";
 import { recordAuditLog } from "../audit.js";
 import { jsonResponse, type SessionSale } from "../auth.js";
+import { assertDeletionRequestAllowed } from "../periodGuard.js";
 import {
   deleteObjectFromR2,
   isR2Configured,
@@ -83,6 +84,14 @@ export async function handleDeletionRequestsRoute(
         400,
       );
     }
+
+    const periodBlocked = await assertDeletionRequestAllowed(
+      db,
+      entityType,
+      entityId,
+      currentSale,
+    );
+    if (periodBlocked) return periodBlocked;
 
     const { rows: existing } = await db.query<{ id: number }>(
       `SELECT id FROM public.deletion_requests

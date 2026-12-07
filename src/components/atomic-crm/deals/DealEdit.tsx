@@ -8,6 +8,7 @@ import {
   useRedirect,
   useTranslate,
 } from "ra-core";
+import { Lock } from "lucide-react";
 import { Link } from "react-router";
 import { DeleteButton } from "@/components/admin/delete-button";
 import { ReferenceField } from "@/components/admin/reference-field";
@@ -17,6 +18,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 import { FormToolbar } from "../layout/FormToolbar";
 import { CompanyAvatar } from "../companies/CompanyAvatar";
+import { usePeriodContext } from "../root/PeriodContext";
 import type { Deal } from "../types";
 import { DealInputs } from "./DealInputs";
 
@@ -71,8 +73,29 @@ export const DealEdit = ({ open, id }: { open: boolean; id?: string }) => {
 
 function DealEditContent() {
   const { record, isPending } = useEditContext<Deal>();
+  const { isDealReadOnly } = usePeriodContext();
   if (isPending || !record) {
     return null;
+  }
+  if (isDealReadOnly(record)) {
+    return (
+      <div className="py-8 flex flex-col items-center text-center gap-3">
+        <Lock className="h-8 w-8 text-amber-600" />
+        <DialogTitle className="text-lg font-semibold">
+          Periodo cerrado (Solo lectura)
+        </DialogTitle>
+        <p className="text-sm text-muted-foreground max-w-md">
+          Este proceso pertenece a un periodo cerrado y solo puede ser editado
+          por un administrador.
+        </p>
+        <Link
+          to={`/deals/${record.id}/show`}
+          className={cn(buttonVariants({ variant: "outline" }), "h-9")}
+        >
+          Volver al proceso
+        </Link>
+      </div>
+    );
   }
   return (
     <>

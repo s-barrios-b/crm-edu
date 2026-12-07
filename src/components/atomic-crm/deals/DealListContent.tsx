@@ -1,10 +1,16 @@
 import { DragDropContext, type OnDragEndResponder } from "@hello-pangea/dnd";
 import { useQueryClient } from "@tanstack/react-query";
 import isEqual from "lodash/isEqual";
-import { useDataProvider, useListContext, type DataProvider } from "ra-core";
+import {
+  useDataProvider,
+  useListContext,
+  useNotify,
+  type DataProvider,
+} from "ra-core";
 import { useEffect, useState } from "react";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import type { Deal } from "../types";
 import { DealColumn } from "./DealColumn";
 import type { DealsByStage } from "./stages";
@@ -12,9 +18,11 @@ import { getDealsByStage } from "./stages";
 
 export const DealListContent = () => {
   const { dealStages } = useConfigurationContext();
+  const { isReadOnlyForUser, isDealReadOnly } = usePeriodContext();
   const { data: unorderedDeals, isPending, refetch } = useListContext<Deal>();
   const dataProvider = useDataProvider();
   const queryClient = useQueryClient();
+  const notify = useNotify();
 
   const [dealsByStage, setDealsByStage] = useState<DealsByStage>(
     getDealsByStage([], dealStages),
@@ -49,6 +57,12 @@ export const DealListContent = () => {
     const sourceStage = source.droppableId;
     const destinationStage = destination.droppableId;
     const sourceDeal = dealsByStage[sourceStage][source.index]!;
+    if (isReadOnlyForUser || isDealReadOnly(sourceDeal)) {
+      notify("Periodo cerrado: modo solo lectura para gestores.", {
+        type: "warning",
+      });
+      return;
+    }
     const destinationDeal = dealsByStage[destinationStage][
       destination.index
     ] ?? {
@@ -87,6 +101,7 @@ export const DealListContent = () => {
           <DealColumn
             stage={stage.value}
             deals={dealsByStage[stage.value]}
+            readOnly={isReadOnlyForUser}
             key={stage.value}
           />
         ))}

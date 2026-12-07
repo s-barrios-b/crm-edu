@@ -44,8 +44,10 @@ interface TogglePayload {
 
 export const ContactChecklistPanel = ({
   contactId,
+  readOnly = false,
 }: {
   contactId: Identifier;
+  readOnly?: boolean;
 }) => {
   const notify = useNotify();
   const queryClient = useQueryClient();
@@ -193,15 +195,20 @@ export const ContactChecklistPanel = ({
               <div className="flex items-start gap-3 min-w-0">
                 <button
                   type="button"
-                  disabled={toggleMutation.isPending}
-                  onClick={() =>
+                  disabled={readOnly || toggleMutation.isPending}
+                  onClick={() => {
+                    if (readOnly) return;
                     toggleMutation.mutate({
                       itemKey: item.item_key,
                       label: item.label,
                       completed: !item.completed,
-                    })
-                  }
-                  className="mt-0.5 text-primary hover:opacity-80 cursor-pointer shrink-0"
+                    });
+                  }}
+                  className={`mt-0.5 text-primary shrink-0 ${
+                    readOnly
+                      ? "opacity-70 cursor-not-allowed"
+                      : "hover:opacity-80 cursor-pointer"
+                  }`}
                   aria-label={`Marcar ${item.label}`}
                 >
                   {item.completed ? (
@@ -246,53 +253,59 @@ export const ContactChecklistPanel = ({
                       <Download className="h-3.5 w-3.5" />
                       Descargar
                     </a>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 w-8 p-0 text-destructive"
-                      title="Quitar archivo adjunto"
-                      disabled={toggleMutation.isPending}
-                      onClick={() =>
-                        toggleMutation.mutate({
-                          itemKey: item.item_key,
-                          label: item.label,
-                          completed: item.completed,
-                          removeAttachment: true,
-                        })
-                      }
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    {!readOnly ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 w-8 p-0 text-destructive"
+                        title="Quitar archivo adjunto"
+                        disabled={toggleMutation.isPending}
+                        onClick={() =>
+                          toggleMutation.mutate({
+                            itemKey: item.item_key,
+                            label: item.label,
+                            completed: item.completed,
+                            removeAttachment: true,
+                          })
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : null}
                   </>
                 ) : null}
 
-                <label
-                  htmlFor={inputId}
-                  className={`inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium cursor-pointer hover:bg-accent ${
-                    isUploading ? "opacity-60 pointer-events-none" : ""
-                  }`}
-                >
-                  {isUploading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="h-3.5 w-3.5" />
-                  )}
-                  {item.attachment_url ? "Reemplazar" : "Subir archivo"}
-                </label>
-                <input
-                  id={inputId}
-                  type="file"
-                  accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) {
-                      void handleFileUpload(item, file);
-                    }
-                  }}
-                />
+                {!readOnly ? (
+                  <>
+                    <label
+                      htmlFor={inputId}
+                      className={`inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium cursor-pointer hover:bg-accent ${
+                        isUploading ? "opacity-60 pointer-events-none" : ""
+                      }`}
+                    >
+                      {isUploading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      {item.attachment_url ? "Reemplazar" : "Subir archivo"}
+                    </label>
+                    <input
+                      id={inputId}
+                      type="file"
+                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) {
+                          void handleFileUpload(item, file);
+                        }
+                      }}
+                    />
+                  </>
+                ) : null}
               </div>
             </div>
           );

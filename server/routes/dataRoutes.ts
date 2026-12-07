@@ -1,6 +1,11 @@
 import type { Pool } from "@neondatabase/serverless";
 import { recordAuditLog } from "../audit.js";
 import { jsonResponse, type SessionSale } from "../auth.js";
+import {
+  assertContactWritableBySale,
+  assertResourceWriteAllowed,
+  buildPeriodVisibilityCondition,
+} from "../periodGuard.js";
 import { normalizeDeletableEntityType } from "./deletionRequestsRoutes.js";
 import {
   buildInsertQuery,
@@ -251,6 +256,20 @@ export async function handleRpcRoute(
         400,
       );
     }
+    if (currentSale) {
+      const loserBlocked = await assertContactWritableBySale(
+        db,
+        body.loserId,
+        currentSale,
+      );
+      if (loserBlocked) return loserBlocked;
+      const winnerBlocked = await assertContactWritableBySale(
+        db,
+        body.winnerId,
+        currentSale,
+      );
+      if (winnerBlocked) return winnerBlocked;
+    }
     const { rows } = await db.query<{ winner_id: number }>(
       `SELECT public.merge_contacts($1, $2) AS winner_id`,
       [body.loserId, body.winnerId],
@@ -330,7 +349,15 @@ export async function handleDataRoute(
     const params: unknown[] = [];
     const baseWhereSql = buildWhereClause(resource, body.filter, params);
     const exclusionSql = buildPendingDeletionExclusion(resource, params);
-    const whereSql = appendWhereCondition(baseWhereSql, exclusionSql);
+    const periodVisibilitySql = buildPeriodVisibilityCondition(
+      resource,
+      currentSale,
+      params,
+    );
+    const whereSql = appendWhereCondition(
+      appendWhereCondition(baseWhereSql, exclusionSql),
+      periodVisibilitySql,
+    );
     const orderSql = buildOrderByClause(resource, body.sort);
     const page = Math.max(1, Number(body.pagination?.page ?? 1));
     const perPage = Math.min(
@@ -416,6 +443,16 @@ export async function handleDataRoute(
     const forceCreate = data.__force === true;
     delete data.__force;
 
+    const periodBlocked = await assertResourceWriteAllowed(
+      db,
+      resource,
+      "create",
+      null,
+      data,
+      currentSale,
+    );
+    if (periodBlocked) return periodBlocked;
+
     if (resource === "contacts" && !forceCreate) {
       const duplicate = await findDuplicateContact(
         db,
@@ -472,6 +509,16 @@ export async function handleDataRoute(
   if (actionOrId && req.method === "PATCH") {
     const body = (await req.json()) as { data?: Record<string, unknown> };
     const patchData = { ...(body.data ?? {}) };
+
+    const periodBlocked = await assertResourceWriteAllowed(
+      db,
+      resource,
+      "update",
+      actionOrId,
+      patchData,
+      currentSale,
+    );
+    if (periodBlocked) return periodBlocked;
 
     if (resource === "deals") {
       patchData.updated_at = new Date().toISOString();
@@ -549,6 +596,16 @@ export async function handleDataRoute(
         400,
       );
     }
+    const periodBlocked = await assertResourceWriteAllowed(
+      db,
+      resource,
+      "updateMany",
+      null,
+      body.data ?? {},
+      currentSale,
+      ids,
+    );
+    if (periodBlocked) return periodBlocked;
     const { text, values } = buildUpdateManyQuery(
       resource,
       ids,

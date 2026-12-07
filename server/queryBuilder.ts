@@ -62,6 +62,7 @@ export const READABLE_RESOURCES = {
     "email_jsonb",
     "phone_jsonb",
     "custom_values",
+    "address",
   ],
   contacts_summary: [
     "id",
@@ -94,6 +95,7 @@ export const READABLE_RESOURCES = {
     "last_modified_at",
     "last_modified_by_name",
     "nb_deals",
+    "address",
   ],
   contact_notes: [
     "id",

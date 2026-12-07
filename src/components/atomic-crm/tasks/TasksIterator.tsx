@@ -6,9 +6,11 @@ import { isDone, isRecentlyDone } from "./tasksPredicate";
 export const TasksIterator = ({
   showContact,
   className,
+  readOnly = false,
 }: {
   showContact?: boolean;
   className?: string;
+  readOnly?: boolean;
 }) => {
   const { data, error, isPending } = useListContext();
   if (isPending || error || data.length === 0) return null;
@@ -19,7 +21,12 @@ export const TasksIterator = ({
   return (
     <div className={`space-y-4 md:space-y-2 ${className || ""}`}>
       {tasks.map((task) => (
-        <Task task={task} showContact={showContact} key={task.id} />
+        <Task
+          task={task}
+          showContact={showContact}
+          readOnly={readOnly}
+          key={task.id}
+        />
       ))}
     </div>
   );

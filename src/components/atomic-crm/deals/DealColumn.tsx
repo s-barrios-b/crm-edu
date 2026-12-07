@@ -8,9 +8,11 @@ import { DealCard } from "./DealCard";
 export const DealColumn = ({
   stage,
   deals,
+  readOnly = false,
 }: {
   stage: string;
   deals: Deal[];
+  readOnly?: boolean;
 }) => {
   const { dealStages } = useConfigurationContext();
   return (
@@ -23,7 +25,7 @@ export const DealColumn = ({
           {deals.length === 1 ? "1 proceso" : `${deals.length} procesos`}
         </p>
       </div>
-      <Droppable droppableId={stage}>
+      <Droppable droppableId={stage} isDropDisabled={readOnly}>
         {(droppableProvided, snapshot) => (
           <div
             ref={droppableProvided.innerRef}
@@ -33,7 +35,12 @@ export const DealColumn = ({
             }`}
           >
             {deals.map((deal, index) => (
-              <DealCard key={deal.id} deal={deal} index={index} />
+              <DealCard
+                key={deal.id}
+                deal={deal}
+                index={index}
+                readOnly={readOnly}
+              />
             ))}
             {droppableProvided.placeholder}
           </div>

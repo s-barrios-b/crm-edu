@@ -11,12 +11,14 @@ interface LeadOptions {
   niveles: string[];
   programas: string[];
   modalidades: string[];
+  cohortes: string[];
 }
 
 const FALLBACK_OPTIONS: LeadOptions = {
-  niveles: ["Maestría", "Doctorado"],
+  niveles: ["Pregrado", "Especialización", "Maestría", "Doctorado"],
   programas: ["Maestría en Educación", "Doctorado en Educación"],
   modalidades: ["Presencial", "Virtual", "Híbrida"],
+  cohortes: ["2026-2", "2027-1"],
 };
 
 export const PublicLeadFormPage = () => {
@@ -27,10 +29,10 @@ export const PublicLeadFormPage = () => {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [nivelPosgrado, setNivelPosgrado] = useState("Maestría");
+  const [nivelPosgrado, setNivelPosgrado] = useState("Pregrado");
   const [programaPosgrado, setProgramaPosgrado] = useState("");
   const [modalidad, setModalidad] = useState("Presencial");
-  const [cohorte, setCohorte] = useState("");
+  const [cohorte, setCohorte] = useState("2026-2");
   const [notes, setNotes] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
 
@@ -43,6 +45,9 @@ export const PublicLeadFormPage = () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((payload: { data?: Partial<LeadOptions> } | null) => {
         if (!payload?.data) return;
+        const nextCohortes = payload.data.cohortes?.length
+          ? payload.data.cohortes
+          : FALLBACK_OPTIONS.cohortes;
         setOptions({
           niveles: payload.data.niveles?.length
             ? payload.data.niveles
@@ -53,7 +58,11 @@ export const PublicLeadFormPage = () => {
           modalidades: payload.data.modalidades?.length
             ? payload.data.modalidades
             : FALLBACK_OPTIONS.modalidades,
+          cohortes: nextCohortes,
         });
+        if (nextCohortes[0]) {
+          setCohorte(nextCohortes[0]);
+        }
       })
       .catch(() => {
         // Keep fallback options
@@ -248,7 +257,7 @@ export const PublicLeadFormPage = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="lead_nivel">Nivel de posgrado</Label>
+                    <Label htmlFor="lead_nivel">Nivel de estudios</Label>
                     <select
                       id="lead_nivel"
                       className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
@@ -299,12 +308,19 @@ export const PublicLeadFormPage = () => {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="lead_cohorte">Cohorte / Periodo</Label>
-                    <Input
+                    <select
                       id="lead_cohorte"
+                      className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                       value={cohorte}
                       onChange={(e) => setCohorte(e.target.value)}
-                      placeholder="Ej.: 2027-1"
-                    />
+                    >
+                      <option value="">Selecciona una cohorte...</option>
+                      {options.cohortes.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
