@@ -117,17 +117,14 @@ export const ContactListContent = ({
                 aria-label="Seleccionar todos"
               />
             </th>
-            <th className="px-3 py-2.5 min-w-[210px]">Contacto</th>
-            <th className="px-3 py-2.5 min-w-[165px]">Etapa del embudo</th>
+            <th className="px-3 py-2.5 min-w-[200px]">Nombre</th>
+            <th className="px-3 py-2.5 min-w-[150px]">Etapa</th>
             <th className="px-3 py-2.5 min-w-[185px]">Correo / Teléfono</th>
-            <th className="px-3 py-2.5 min-w-[175px]">Programa / Cohorte</th>
-            <th className="px-3 py-2.5 min-w-[130px]">Institución</th>
-            <th className="px-3 py-2.5 min-w-[140px]">
-              Temperatura / Etiquetas
-            </th>
+            <th className="px-3 py-2.5 min-w-[175px]">Programa</th>
+            <th className="px-3 py-2.5 min-w-[140px]">Temperatura</th>
             <th className="px-3 py-2.5 text-center w-20">Tareas</th>
-            <th className="px-3 py-2.5 text-right min-w-[125px]">
-              Última actividad
+            <th className="px-3 py-2.5 text-right min-w-[165px]">
+              Última modificación
             </th>
           </tr>
         </thead>
@@ -161,8 +158,9 @@ const ContactTableRow = ({
   const { selectedIds } = useListContext<Contact>();
   const { dealStages, noteStatuses } = useConfigurationContext();
 
-  const lastActivity = contact.last_seen
-    ? formatRelativeDate(contact.last_seen, locale)
+  const lastModifiedDate = contact.last_modified_at || contact.last_seen;
+  const lastActivity = lastModifiedDate
+    ? formatRelativeDate(lastModifiedDate, locale)
     : null;
   const stageLabel = contact.latest_deal_stage
     ? (findDealLabel(dealStages, contact.latest_deal_stage) ??
@@ -173,10 +171,9 @@ const ContactTableRow = ({
   const primaryPhone = contact.phone_jsonb?.[0]?.number || "";
   const programa = String(
     contact.custom_values?.programa_posgrado ||
-      contact.custom_values?.nivel_posgrado ||
+      contact.latest_deal_program ||
       "",
   ).trim();
-  const cohorte = String(contact.custom_values?.cohorte || "").trim();
   const statusObj = noteStatuses.find((s) => s.value === contact.status);
   const isSelected = selectedIds.includes(contact.id);
 
@@ -271,35 +268,12 @@ const ContactTableRow = ({
       </td>
 
       <td className="px-3 py-2.5">
-        {programa || cohorte ? (
-          <div className="space-y-1">
-            {programa ? (
-              <p className="text-xs font-medium truncate max-w-[200px]">
-                {programa}
-              </p>
-            ) : null}
-            {cohorte ? (
-              <Badge variant="outline" className="text-[11px] font-normal">
-                {cohorte}
-              </Badge>
-            ) : null}
-          </div>
+        {programa ? (
+          <p className="text-xs font-medium truncate max-w-[200px]">
+            {programa}
+          </p>
         ) : (
           <span className="text-xs text-muted-foreground">—</span>
-        )}
-      </td>
-
-      <td className="px-3 py-2.5 text-xs text-muted-foreground">
-        {contact.company_id != null ? (
-          <ReferenceField
-            source="company_id"
-            reference="companies"
-            link={false}
-          >
-            <TextField source="name" className="truncate max-w-[150px] block" />
-          </ReferenceField>
-        ) : (
-          "—"
         )}
       </td>
 
@@ -327,9 +301,16 @@ const ContactTableRow = ({
         )}
       </td>
 
-      <td className="px-3 py-2.5 text-right text-xs text-muted-foreground whitespace-nowrap">
-        {contact.last_seen ? (
-          <span title={contact.last_seen}>{lastActivity}</span>
+      <td className="px-3 py-2.5 text-right text-xs text-muted-foreground">
+        {lastActivity ? (
+          <div className="flex flex-col items-end">
+            <span title={lastModifiedDate ?? undefined}>{lastActivity}</span>
+            {contact.last_modified_by_name ? (
+              <span className="text-[11px] text-muted-foreground/80 truncate max-w-[155px]">
+                {contact.last_modified_by_name}
+              </span>
+            ) : null}
+          </div>
         ) : (
           "—"
         )}

@@ -50,6 +50,11 @@ const ProfilePage = lazy(() =>
     default: m.ProfilePage,
   })),
 );
+const PeriodsPage = lazy(() =>
+  import("../settings/PeriodsPage").then((m) => ({
+    default: m.PeriodsPage,
+  })),
+);
 const ImportPage = lazy(() =>
   import("../misc/ImportPage").then((m) => ({
     default: m.ImportPage,
@@ -338,6 +343,14 @@ const DesktopAdmin = (
           element={
             <LazyRoute>
               <SettingsPage />
+            </LazyRoute>
+          }
+        />
+        <Route
+          path="/periods"
+          element={
+            <LazyRoute>
+              <PeriodsPage />
             </LazyRoute>
           }
         />

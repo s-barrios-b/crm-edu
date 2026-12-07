@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { DataImportProvider } from "../dataImport/DataImportProvider";
 import { useRealtimeSync } from "../misc/useRealtimeSync";
+import { PeriodProvider } from "../root/PeriodContext";
 import { useConfigurationLoader } from "../root/useConfigurationLoader";
 import Header from "./Header";
 
@@ -13,16 +14,20 @@ export const Layout = ({ children }: { children: ReactNode }) => {
   useConfigurationLoader();
   useRealtimeSync();
   return (
-    <DataImportProvider>
-      <Header />
-      <main className="max-w-screen-xl mx-auto p-4" id="main-content">
-        <ErrorBoundary FallbackComponent={Error}>
-          <Suspense fallback={<Skeleton className="h-12 w-12 rounded-full" />}>
-            {children}
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-      <Notification />
-    </DataImportProvider>
+    <PeriodProvider>
+      <DataImportProvider>
+        <Header />
+        <main className="max-w-screen-xl mx-auto p-4" id="main-content">
+          <ErrorBoundary FallbackComponent={Error}>
+            <Suspense
+              fallback={<Skeleton className="h-12 w-12 rounded-full" />}
+            >
+              {children}
+            </Suspense>
+          </ErrorBoundary>
+        </main>
+        <Notification />
+      </DataImportProvider>
+    </PeriodProvider>
   );
 };

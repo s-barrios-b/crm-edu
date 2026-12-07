@@ -1,5 +1,6 @@
 import type { Pool } from "@neondatabase/serverless";
 import { jsonResponse, type SessionSale } from "../auth.js";
+import { getPusherPublicConfig } from "../pusher.js";
 
 export async function handleSyncRoute(
   req: Request,
@@ -8,6 +9,12 @@ export async function handleSyncRoute(
   db: Pool,
   _currentSale: SessionSale,
 ): Promise<Response | null> {
+  if (apiPath === "/sync/config" && req.method === "GET") {
+    const res = jsonResponse(getPusherPublicConfig());
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
+
   if (apiPath !== "/sync/events" || req.method !== "GET") {
     return null;
   }
@@ -20,10 +27,12 @@ export async function handleSyncRoute(
     const { rows } = await db.query<{ max_id: number | null }>(
       `SELECT max(id)::bigint AS max_id FROM public.audit_logs`,
     );
-    return jsonResponse({
+    const res = jsonResponse({
       latestId: Number(rows[0]?.max_id ?? 0),
       events: [],
     });
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 
   const { rows } = await db.query<{
@@ -55,8 +64,10 @@ export async function handleSyncRoute(
 
   const latestId = rows.length > 0 ? Number(rows[rows.length - 1].id) : sinceId;
 
-  return jsonResponse({
+  const res = jsonResponse({
     latestId,
     events: rows,
   });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
 }

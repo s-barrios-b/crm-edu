@@ -1,4 +1,12 @@
-import { Import, Settings, ShieldAlert, User, Users } from "lucide-react";
+import {
+  Calendar,
+  Import,
+  Lock,
+  Settings,
+  ShieldAlert,
+  User,
+  Users,
+} from "lucide-react";
 import { CanAccess, useTranslate, useUserMenu } from "ra-core";
 import { Link, matchPath, useLocation } from "react-router";
 import { RefreshButton } from "@/components/admin/refresh-button";
@@ -7,10 +15,13 @@ import { UserMenu } from "@/components/admin/user-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import { GlobalSearchButton } from "../search/GlobalSearchButton";
 
 const Header = () => {
   const { darkModeLogo, title } = useConfigurationContext();
+  const { periods, selectedPeriod, setSelectedPeriod, isSelectedPeriodClosed } =
+    usePeriodContext();
   const location = useLocation();
   const translate = useTranslate();
 
@@ -77,7 +88,31 @@ const Header = () => {
                   />
                 </nav>
               </div>
-              <div className="flex items-center">
+              <div className="flex items-center gap-1.5">
+                <div
+                  className="hidden md:flex items-center gap-1.5 rounded-md bg-white/15 px-2 py-1 text-xs text-white"
+                  title="Periodo académico activo"
+                >
+                  {isSelectedPeriodClosed ? (
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Calendar className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <select
+                    aria-label="Periodo activo"
+                    value={selectedPeriod}
+                    onChange={(e) => setSelectedPeriod(e.target.value)}
+                    className="bg-transparent text-xs font-medium text-white focus:outline-none cursor-pointer [&>option]:text-foreground [&>option]:bg-background"
+                  >
+                    {periods.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.code}
+                        {p.status === "closed" ? " (Cerrado)" : ""}
+                      </option>
+                    ))}
+                    <option value="all">Todos</option>
+                  </select>
+                </div>
                 <GlobalSearchButton />
                 <div className="flex items-center [&_button]:text-white [&_button:hover]:bg-white/15 [&_button:hover]:text-white">
                   <ThemeModeToggle />
@@ -90,6 +125,7 @@ const Header = () => {
                   </CanAccess>
                   <CanAccess resource="configuration" action="edit">
                     <SettingsMenu />
+                    <PeriodsMenu />
                   </CanAccess>
                   <CanAccess resource="deletion_requests" action="list">
                     <DeletionRequestsMenuItem />
@@ -173,6 +209,22 @@ const SettingsMenu = () => {
     >
       <Settings />
       {translate("crm.settings.title")}
+    </DropdownMenuItem>
+  );
+};
+
+const PeriodsMenu = () => {
+  const userMenuContext = useUserMenu();
+  if (!userMenuContext) {
+    throw new Error("<PeriodsMenu> must be used inside <UserMenu>");
+  }
+  return (
+    <DropdownMenuItem
+      onClick={userMenuContext.onClose}
+      render={<Link to="/periods" className="flex items-center gap-2" />}
+    >
+      <Calendar />
+      Periodos
     </DropdownMenuItem>
   );
 };

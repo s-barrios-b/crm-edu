@@ -6,6 +6,7 @@ import { handleChecklistRoute } from "./routes/checklistRoutes.js";
 import { handleCronRoute } from "./routes/cronRoutes.js";
 import { handleDataRoute, handleRpcRoute } from "./routes/dataRoutes.js";
 import { handleDeletionRequestsRoute } from "./routes/deletionRequestsRoutes.js";
+import { handlePeriodsRoute } from "./routes/periodsRoutes.js";
 import { handlePublicLeadRoute } from "./routes/publicLeadRoutes.js";
 import { handleReportsRoute } from "./routes/reportsRoutes.js";
 import { handleSavedViewsRoute } from "./routes/savedViewsRoutes.js";
@@ -89,6 +90,7 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     const routed =
       (await handleStorageRoute(req, url, apiPath, db, currentSale)) ??
       (await handleSyncRoute(req, url, apiPath, db, currentSale)) ??
+      (await handlePeriodsRoute(req, url, apiPath, db, currentSale)) ??
       (await handleChecklistRoute(req, url, apiPath, db, currentSale)) ??
       (await handleSavedViewsRoute(req, url, apiPath, db, currentSale)) ??
       (await handleDeletionRequestsRoute(req, url, apiPath, db, currentSale)) ??

@@ -108,6 +108,9 @@ export type Contact = {
   latest_deal_stage?: string | null;
   latest_deal_name?: string | null;
   latest_deal_period?: string | null;
+  latest_deal_program?: string | null;
+  last_modified_at?: string | null;
+  last_modified_by_name?: string | null;
   nb_deals?: number;
 } & Pick<RaRecord, "id">;
 

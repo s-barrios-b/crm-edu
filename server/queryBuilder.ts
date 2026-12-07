@@ -90,6 +90,9 @@ export const READABLE_RESOURCES = {
     "latest_deal_stage",
     "latest_deal_name",
     "latest_deal_period",
+    "latest_deal_program",
+    "last_modified_at",
+    "last_modified_by_name",
     "nb_deals",
   ],
   contact_notes: [

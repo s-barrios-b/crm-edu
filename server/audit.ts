@@ -1,5 +1,6 @@
 import type { Pool } from "@neondatabase/serverless";
 import { jsonResponse, type SessionSale } from "./auth.js";
+import { triggerPusherEvent } from "./pusher.js";
 
 export interface AuditLogInput {
   salesId: number | null;
@@ -40,6 +41,24 @@ export async function recordAuditLog(
         JSON.stringify(input.changes ?? {}),
       ],
     );
+    let salesName: string | null = null;
+    if (input.salesId != null) {
+      const { rows: saleRows } = await db.query<{ name: string | null }>(
+        `SELECT NULLIF(trim(concat_ws(' ', first_name, last_name)), '') AS name
+         FROM public.sales WHERE id = $1 LIMIT 1`,
+        [input.salesId],
+      );
+      salesName = saleRows[0]?.name ?? null;
+    }
+
+    await triggerPusherEvent("crm-edu", "crm-change", {
+      sales_id: input.salesId,
+      sales_name: salesName,
+      entity_type: input.entityType,
+      entity_id: numericId,
+      action: input.action,
+      changes_json: input.changes ?? {},
+    });
   } catch (error) {
     // Non-blocking: audit failures must never break the main CRM operation
     console.warn("[Audit Log Error]", error);

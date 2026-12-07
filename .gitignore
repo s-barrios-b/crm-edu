@@ -60,3 +60,6 @@ node_modules/
 *.lock
 SPEC.local.md
 PROGRESS.md
+CHANGELOG.md
+AGENTS.md
+SDD.md
