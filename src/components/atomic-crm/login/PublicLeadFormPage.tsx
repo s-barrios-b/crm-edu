@@ -267,7 +267,9 @@ export const PublicLeadFormPage = () => {
                     <Label htmlFor="lead_nivel">Nivel de estudios</Label>
                     <Select
                       value={nivelPosgrado}
-                      onValueChange={setNivelPosgrado}
+                      onValueChange={(val) => {
+                        if (val) setNivelPosgrado(val);
+                      }}
                     >
                       <SelectTrigger
                         id="lead_nivel"
@@ -290,7 +292,12 @@ export const PublicLeadFormPage = () => {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="lead_modalidad">Modalidad</Label>
-                    <Select value={modalidad} onValueChange={setModalidad}>
+                    <Select
+                      value={modalidad}
+                      onValueChange={(val) => {
+                        if (val) setModalidad(val);
+                      }}
+                    >
                       <SelectTrigger
                         id="lead_modalidad"
                         className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none"
@@ -318,7 +325,9 @@ export const PublicLeadFormPage = () => {
                     <Select
                       value={programaPosgrado || "__none__"}
                       onValueChange={(val) =>
-                        setProgramaPosgrado(val === "__none__" ? "" : val)
+                        setProgramaPosgrado(
+                          !val || val === "__none__" ? "" : val,
+                        )
                       }
                     >
                       <SelectTrigger
@@ -351,7 +360,7 @@ export const PublicLeadFormPage = () => {
                     <Select
                       value={cohorte || "__none__"}
                       onValueChange={(val) =>
-                        setCohorte(val === "__none__" ? "" : val)
+                        setCohorte(!val || val === "__none__" ? "" : val)
                       }
                     >
                       <SelectTrigger

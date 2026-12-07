@@ -397,7 +397,9 @@ export const ConsolidatedReportsPage = () => {
                   <Select
                     value={selectedViewId || "__none__"}
                     onValueChange={(val) =>
-                      handleApplySavedView(val === "__none__" ? "" : val)
+                      handleApplySavedView(
+                        !val || val === "__none__" ? "" : val,
+                      )
                     }
                   >
                     <SelectTrigger
@@ -523,7 +525,7 @@ export const ConsolidatedReportsPage = () => {
                   <Select
                     value={salesId || "__all__"}
                     onValueChange={(val) =>
-                      setSalesId(val === "__all__" ? "" : val)
+                      setSalesId(!val || val === "__all__" ? "" : val)
                     }
                   >
                     <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
@@ -553,7 +555,7 @@ export const ConsolidatedReportsPage = () => {
                   <Select
                     value={stage || "__all__"}
                     onValueChange={(val) =>
-                      setStage(val === "__all__" ? "" : val)
+                      setStage(!val || val === "__all__" ? "" : val)
                     }
                   >
                     <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
@@ -583,7 +585,7 @@ export const ConsolidatedReportsPage = () => {
                   <Select
                     value={period || "__all__"}
                     onValueChange={(val) =>
-                      setPeriod(val === "__all__" ? "" : val)
+                      setPeriod(!val || val === "__all__" ? "" : val)
                     }
                   >
                     <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
@@ -613,7 +615,7 @@ export const ConsolidatedReportsPage = () => {
                   <Select
                     value={fieldKey || "__all__"}
                     onValueChange={(val) => {
-                      setFieldKey(val === "__all__" ? "" : val);
+                      setFieldKey(!val || val === "__all__" ? "" : val);
                       setFieldValue("");
                     }}
                   >

@@ -374,7 +374,7 @@ export const ContactEmailDialog = ({
             <Select
               value={selectedTemplateId || "__none__"}
               onValueChange={(val) =>
-                handleSelectTemplate(val === "__none__" ? "" : val)
+                handleSelectTemplate(!val || val === "__none__" ? "" : val)
               }
             >
               <SelectTrigger

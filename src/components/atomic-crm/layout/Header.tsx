@@ -107,7 +107,9 @@ const Header = () => {
                   )}
                   <Select
                     value={selectedPeriod}
-                    onValueChange={setSelectedPeriod}
+                    onValueChange={(val) => {
+                      if (val) setSelectedPeriod(val);
+                    }}
                   >
                     <SelectTrigger
                       aria-label="Periodo activo"

@@ -255,7 +255,9 @@ export const ContactPipelineSection = ({
                     <Select
                       disabled={isUpdating}
                       value={deal.stage}
-                      onValueChange={(value) => handleStageChange(deal, value)}
+                      onValueChange={(value) => {
+                        if (value) handleStageChange(deal, value);
+                      }}
                     >
                       <SelectTrigger
                         aria-label={`Etapa de ${deal.name}`}
@@ -325,7 +327,12 @@ export const ContactPipelineSection = ({
             required
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <Select value={newDealStage} onValueChange={setNewDealStage}>
+            <Select
+              value={newDealStage}
+              onValueChange={(val) => {
+                if (val) setNewDealStage(val);
+              }}
+            >
               <SelectTrigger className="h-8 rounded-lg border-input bg-background px-2.5 text-xs shadow-none">
                 <SelectValue />
               </SelectTrigger>
@@ -341,7 +348,12 @@ export const ContactPipelineSection = ({
                 ))}
               </SelectContent>
             </Select>
-            <Select value={newDealCategory} onValueChange={setNewDealCategory}>
+            <Select
+              value={newDealCategory}
+              onValueChange={(val) => {
+                if (val) setNewDealCategory(val);
+              }}
+            >
               <SelectTrigger className="h-8 rounded-lg border-input bg-background px-2.5 text-xs shadow-none">
                 <SelectValue />
               </SelectTrigger>

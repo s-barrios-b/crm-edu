@@ -182,7 +182,7 @@ export const EmailTemplatesManager = () => {
                 <Select
                   value={stage || "__general__"}
                   onValueChange={(val) =>
-                    setStage(val === "__general__" ? "" : val)
+                    setStage(!val || val === "__general__" ? "" : val)
                   }
                 >
                   <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
@@ -272,7 +272,12 @@ export const EmailTemplatesManager = () => {
             <Label className="text-xs text-muted-foreground whitespace-nowrap">
               Filtrar por etapa:
             </Label>
-            <Select value={stageFilter} onValueChange={setStageFilter}>
+            <Select
+              value={stageFilter}
+              onValueChange={(val) => {
+                if (val) setStageFilter(val);
+              }}
+            >
               <SelectTrigger className="h-8 w-auto min-w-[160px] rounded-lg border-input bg-background px-2.5 text-xs shadow-none">
                 <SelectValue />
               </SelectTrigger>
