@@ -114,9 +114,18 @@ describe("Funnel stage-change milestone logging & parsing", () => {
     });
 
     const parsedNew = parseStageMilestone(
-      "🎯 [NUEVA POSTULACIÓN] Doctorado en Ingeniería — Luis | Etapa inicial: Postulado / Documentación",
+      "🎯 [NUEVO PROCESO] Doctorado en Educación — Luis | Etapa inicial: Postulado / Documentación",
     );
     expect(parsedNew).toEqual({
+      kind: "new_deal",
+      dealName: "Doctorado en Educación — Luis",
+      toLabel: "Postulado / Documentación",
+    });
+
+    const parsedLegacy = parseStageMilestone(
+      "🎯 [NUEVA POSTULACIÓN] Doctorado en Ingeniería — Luis | Etapa inicial: Postulado / Documentación",
+    );
+    expect(parsedLegacy).toEqual({
       kind: "new_deal",
       dealName: "Doctorado en Ingeniería — Luis",
       toLabel: "Postulado / Documentación",

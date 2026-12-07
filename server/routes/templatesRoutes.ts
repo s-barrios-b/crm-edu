@@ -22,9 +22,9 @@ export async function handleTemplatesRoute(
          CASE stage
            WHEN 'interesado' THEN 1
            WHEN 'contactado' THEN 2
-           WHEN 'entrevista' THEN 3
-           WHEN 'postulado' THEN 4
-           WHEN 'inscrito' THEN 5
+           WHEN 'inscrito' THEN 3
+           WHEN 'entrevista' THEN 4
+           WHEN 'admitido' THEN 5
            WHEN 'matriculado' THEN 6
            WHEN 'perdido' THEN 7
            ELSE 8

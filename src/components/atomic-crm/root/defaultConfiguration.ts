@@ -27,11 +27,11 @@ export const defaultCompanySectors = [
 export const defaultDealStages = [
   { value: "interesado", label: "Interesado" },
   { value: "contactado", label: "Contactado" },
-  { value: "entrevista", label: "Entrevista / Cita" },
-  { value: "postulado", label: "Postulado / Documentación" },
-  { value: "inscrito", label: "Inscrito / Admitido" },
+  { value: "inscrito", label: "Inscrito" },
+  { value: "entrevista", label: "Entrevista" },
+  { value: "admitido", label: "Admitido" },
   { value: "matriculado", label: "Matriculado" },
-  { value: "perdido", label: "Perdido / No interesado" },
+  { value: "perdido", label: "No Interesado" },
 ];
 
 export const defaultDealPipelineStatuses = ["matriculado"];

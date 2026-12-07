@@ -20,9 +20,7 @@ export const DealColumn = ({
           {findDealLabel(dealStages, stage)}
         </h3>
         <p className="text-xs text-muted-foreground">
-          {deals.length === 1
-            ? "1 postulación"
-            : `${deals.length} postulaciones`}
+          {deals.length === 1 ? "1 proceso" : `${deals.length} procesos`}
         </p>
       </div>
       <Droppable droppableId={stage}>

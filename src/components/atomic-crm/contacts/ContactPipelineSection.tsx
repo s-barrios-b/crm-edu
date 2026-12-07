@@ -151,10 +151,10 @@ export const ContactPipelineSection = ({
       });
       await invalidateRelated();
       setCreatingOpen(false);
-      notify("Postulación creada y agregada al embudo.", { type: "success" });
+      notify("Proceso creado y agregado al embudo.", { type: "success" });
     } catch (err) {
       notify(
-        err instanceof Error ? err.message : "No se pudo crear la postulación.",
+        err instanceof Error ? err.message : "No se pudo crear el proceso.",
         { type: "error" },
       );
     } finally {
@@ -176,7 +176,7 @@ export const ContactPipelineSection = ({
       {deals.length === 0 && !creatingOpen ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">
-            Sin postulación activa en el embudo
+            Sin proceso activo en el embudo
           </span>
           <Button
             type="button"
@@ -189,7 +189,7 @@ export const ContactPipelineSection = ({
             }}
           >
             <Plus className="h-3.5 w-3.5 mr-1" />
-            Nueva postulación
+            Nuevo proceso
           </Button>
         </div>
       ) : (
@@ -249,7 +249,7 @@ export const ContactPipelineSection = ({
               }}
             >
               <Plus className="h-3.5 w-3.5 mr-1" />
-              Nueva postulación
+              Nuevo proceso
             </Button>
           ) : null}
         </div>
@@ -262,7 +262,7 @@ export const ContactPipelineSection = ({
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold">
-              Nueva postulación en el embudo
+              Nuevo proceso en el embudo
             </span>
             <button
               type="button"
@@ -276,7 +276,7 @@ export const ContactPipelineSection = ({
           <Input
             value={newDealName}
             onChange={(e) => setNewDealName(e.target.value)}
-            placeholder="Nombre de la postulación / programa"
+            placeholder="Nombre del proceso / programa"
             className="h-8 text-xs"
             required
           />
@@ -325,7 +325,7 @@ export const ContactPipelineSection = ({
               ) : (
                 <Plus className="h-3.5 w-3.5 mr-1" />
               )}
-              Crear postulación
+              Crear proceso
             </Button>
           </div>
         </form>

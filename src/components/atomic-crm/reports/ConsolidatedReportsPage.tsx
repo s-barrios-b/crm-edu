@@ -243,7 +243,7 @@ export const ConsolidatedReportsPage = () => {
     const rows: string[][] = [
       ["Sección", "Indicador / Categoría", "Cantidad", "Valor / Detalle"],
       ["Resumen", "Total Contactos", String(data.totals.contactsCount), ""],
-      ["Resumen", "Total Postulaciones", String(data.totals.dealsCount), ""],
+      ["Resumen", "Total Procesos", String(data.totals.dealsCount), ""],
       ["Resumen", "Matriculados", String(data.totals.matriculadosCount), ""],
       [
         "Resumen",
@@ -266,7 +266,7 @@ export const ConsolidatedReportsPage = () => {
         "Por Gestor",
         u.sales_name,
         String(u.contacts_count),
-        `Postulaciones: ${u.deals_count} | Matriculados: ${u.matriculados_count}`,
+        `Procesos: ${u.deals_count} | Matriculados: ${u.matriculados_count}`,
       ]);
     }
     for (const m of data.customMetrics) {
@@ -321,7 +321,7 @@ export const ConsolidatedReportsPage = () => {
       return {
         stage: st.label,
         stageKey: st.value,
-        Postulaciones: count,
+        Procesos: count,
         totalAmount,
         stepConversion,
       };
@@ -334,7 +334,7 @@ export const ConsolidatedReportsPage = () => {
       gestor: row.sales_name.split(" ").slice(0, 2).join(" "),
       fullName: row.sales_name,
       Contactos: row.contacts_count,
-      Postulaciones: row.deals_count,
+      Procesos: row.deals_count,
       Matriculados: row.matriculados_count,
     }));
   }, [data]);
@@ -568,7 +568,7 @@ export const ConsolidatedReportsPage = () => {
                   value={String(data.totals.contactsCount)}
                 />
                 <KpiCard
-                  label="Postulaciones activas"
+                  label="Procesos activos"
                   value={String(data.totals.dealsCount)}
                 />
                 <KpiCard
@@ -589,15 +589,15 @@ export const ConsolidatedReportsPage = () => {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    {funnelChartData.every((d) => d.Postulaciones === 0) ? (
+                    {funnelChartData.every((d) => d.Procesos === 0) ? (
                       <p className="text-sm text-muted-foreground py-8 text-center">
-                        Sin postulaciones en el filtro actual para graficar.
+                        Sin procesos en el filtro actual para graficar.
                       </p>
                     ) : (
                       <div className="h-[280px]">
                         <ResponsiveBar
                           data={funnelChartData}
-                          keys={["Postulaciones"]}
+                          keys={["Procesos"]}
                           indexBy="stage"
                           margin={{ top: 16, right: 16, bottom: 72, left: 42 }}
                           padding={0.35}
@@ -617,7 +617,7 @@ export const ConsolidatedReportsPage = () => {
                           tooltip={({ data: row }) => (
                             <div className="rounded-md bg-popover px-3 py-2 text-xs shadow-md border text-popover-foreground space-y-0.5">
                               <p className="font-semibold">{row.stage}</p>
-                              <p>Postulaciones: {row.Postulaciones}</p>
+                              <p>Procesos: {row.Procesos}</p>
                               <p>
                                 Conversión vs etapa anterior:{" "}
                                 {row.stepConversion}%
@@ -645,7 +645,7 @@ export const ConsolidatedReportsPage = () => {
                       <div className="h-[280px]">
                         <ResponsiveBar
                           data={salesChartData}
-                          keys={["Contactos", "Postulaciones", "Matriculados"]}
+                          keys={["Contactos", "Procesos", "Matriculados"]}
                           indexBy="gestor"
                           groupMode="grouped"
                           margin={{ top: 16, right: 16, bottom: 72, left: 42 }}

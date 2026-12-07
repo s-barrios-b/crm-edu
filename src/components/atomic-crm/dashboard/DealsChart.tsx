@@ -114,7 +114,7 @@ export const DealsChart = memo(() => {
               <strong>
                 {indexValue} · {String(id)}:
               </strong>
-              <span>{Math.abs(Number(value))} postulación(es)</span>
+              <span>{Math.abs(Number(value))} proceso(s)</span>
             </div>
           )}
           axisTop={{

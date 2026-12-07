@@ -34,7 +34,7 @@ export const StageMilestoneBanner = ({
         )}
         <span>
           {milestone.kind === "new_deal"
-            ? "Nueva postulación en el embudo"
+            ? "Nuevo proceso en el embudo"
             : "Hito de cambio de etapa"}
         </span>
         <span className="text-muted-foreground/50">·</span>

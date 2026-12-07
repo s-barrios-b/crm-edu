@@ -187,7 +187,7 @@ export const spanishCrmMessages = {
       },
     },
     deals: {
-      name: "Postulación |||| Postulaciones",
+      name: "Proceso |||| Procesos",
       fields: {
         name: "Nombre",
         description: "Descripción",
@@ -432,8 +432,8 @@ export const spanishCrmMessages = {
       load_more: "Cargar más actividad",
     },
     dashboard: {
-      deals_chart: "Postulaciones por mes",
-      deals_pipeline: "Embudo de postulaciones",
+      deals_chart: "Procesos por mes",
+      deals_pipeline: "Embudo de procesos",
       latest_activity: "Actividad reciente",
       latest_activity_error: "Error al cargar la actividad reciente",
       latest_notes: "Mis últimas notas",

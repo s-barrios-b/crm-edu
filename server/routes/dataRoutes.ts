@@ -26,11 +26,12 @@ const MAX_BATCH_IDS = 200;
 const DEAL_STAGE_LABELS: Record<string, string> = {
   interesado: "Interesado",
   contactado: "Contactado",
-  entrevista: "Entrevista / Cita",
-  postulado: "Postulado / Documentación",
-  inscrito: "Inscrito / Admitido",
+  inscrito: "Inscrito",
+  entrevista: "Entrevista",
+  admitido: "Admitido",
   matriculado: "Matriculado",
-  perdido: "Perdido / No interesado",
+  perdido: "No Interesado",
+  postulado: "Postulado",
 };
 
 function formatStageLabel(stage: string): string {
@@ -57,7 +58,7 @@ async function recordDealStageMilestone(
   const milestoneText =
     kind === "stage_change" && fromLabel
       ? `🎯 [CAMBIO DE ETAPA] ${dealName} | ${fromLabel} → ${toLabel}`
-      : `🎯 [NUEVA POSTULACIÓN] ${dealName} | Etapa inicial: ${toLabel}`;
+      : `🎯 [NUEVO PROCESO] ${dealName} | Etapa inicial: ${toLabel}`;
 
   const noteStatus =
     toStage === "matriculado"
@@ -457,7 +458,7 @@ export async function handleDataRoute(
         await recordDealStageMilestone(db, {
           salesId: currentSale.id,
           dealId: rows[0].id,
-          dealName: String(rows[0].name || "Postulación"),
+          dealName: String(rows[0].name || "Proceso"),
           contactIds: rows[0].contact_ids,
           toStage: rows[0].stage,
           kind: "new_deal",
@@ -521,7 +522,7 @@ export async function handleDataRoute(
       await recordDealStageMilestone(db, {
         salesId: currentSale.id,
         dealId: rows[0].id,
-        dealName: String(rows[0].name || previousDeal.name || "Postulación"),
+        dealName: String(rows[0].name || previousDeal.name || "Proceso"),
         contactIds: resolvedContactIds,
         fromStage: previousDeal.stage,
         toStage: rows[0].stage,

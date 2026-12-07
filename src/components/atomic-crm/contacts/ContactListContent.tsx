@@ -245,7 +245,7 @@ const ContactTableRow = ({
           </div>
         ) : (
           <span className="inline-flex items-center rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground">
-            Sin postulación
+            Sin proceso
           </span>
         )}
       </td>

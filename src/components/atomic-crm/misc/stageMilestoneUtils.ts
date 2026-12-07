@@ -24,7 +24,7 @@ export function parseStageMilestone(
   }
 
   const newMatch = trimmed.match(
-    /^🎯\s*\[NUEVA POSTULACIÓN\]\s*(.+?)\s*\|\s*Etapa inicial:\s*(.+)$/,
+    /^🎯\s*\[NUEV[OA]\s+(?:POSTULACIÓN|PROCESO)\]\s*(.+?)\s*\|\s*Etapa inicial:\s*(.+)$/,
   );
   if (newMatch) {
     return {
@@ -46,10 +46,10 @@ export function getStageBadgeClassName(stageOrLabel?: string | null): string {
   if (norm.includes("matriculado")) {
     return "border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300";
   }
-  if (norm.includes("inscrito") || norm.includes("admitido")) {
+  if (norm.includes("admitido")) {
     return "border-teal-500/40 bg-teal-500/15 text-teal-800 dark:text-teal-300";
   }
-  if (norm.includes("postulado")) {
+  if (norm.includes("inscrito") || norm.includes("postulado")) {
     return "border-indigo-500/40 bg-indigo-500/15 text-indigo-800 dark:text-indigo-300";
   }
   if (norm.includes("entrevista")) {
@@ -58,7 +58,7 @@ export function getStageBadgeClassName(stageOrLabel?: string | null): string {
   if (norm.includes("contactado")) {
     return "border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300";
   }
-  if (norm.includes("perdido")) {
+  if (norm.includes("perdido") || norm.includes("no interesado")) {
     return "border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-300";
   }
   return "border-primary/30 bg-primary/10 text-primary";
