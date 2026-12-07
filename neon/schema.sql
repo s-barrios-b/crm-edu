@@ -209,6 +209,23 @@ begin
 end;
 $$;
 
+create or replace function public.handle_contact_deleted() returns trigger
+    language plpgsql
+    set search_path to 'public'
+    as $$
+begin
+  update public.deals
+  set contact_ids = array_remove(contact_ids, old.id)
+  where contact_ids @> array[old.id];
+
+  delete from public.deals
+  where contact_ids is not null
+    and coalesce(array_length(contact_ids, 1), 0) = 0;
+
+  return old;
+end;
+$$;
+
 drop trigger if exists "10_lowercase_contact_emails" on public.contacts;
 create trigger "10_lowercase_contact_emails"
     before insert or update on public.contacts
@@ -223,6 +240,11 @@ drop trigger if exists on_tag_deleted on public.tags;
 create trigger on_tag_deleted
     after delete on public.tags
     for each row execute function public.handle_tag_deleted();
+
+drop trigger if exists on_contact_deleted_cleanup_deals on public.contacts;
+create trigger on_contact_deleted_cleanup_deals
+    after delete on public.contacts
+    for each row execute function public.handle_contact_deleted();
 
 -- Merge Contacts RPC
 create or replace function public.merge_contacts(loser_id bigint, winner_id bigint) returns bigint
@@ -980,3 +1002,47 @@ values
     ('2026-2', 'Periodo 2026-2', 'open', true),
     ('2027-1', 'Periodo 2027-1', 'open', false)
 on conflict (code) do nothing;
+
+-- Clean up orphaned deals whose contacts were deleted before the trigger existed
+do $$
+begin
+    update public.deals d
+    set contact_ids = coalesce(
+        (
+            select array_agg(cid)
+            from unnest(d.contact_ids) as cid
+            where exists (select 1 from public.contacts c where c.id = cid)
+        ),
+        '{}'::bigint[]
+    )
+    where d.contact_ids is not null
+      and array_length(d.contact_ids, 1) > 0
+      and exists (
+          select 1
+          from unnest(d.contact_ids) as cid
+          where not exists (select 1 from public.contacts c where c.id = cid)
+      );
+
+    delete from public.deals
+    where contact_ids is not null
+      and coalesce(array_length(contact_ids, 1), 0) = 0;
+
+    -- Sync deal program & category with linked contact's programa_posgrado
+    update public.deals d
+    set custom_values = jsonb_set(
+            coalesce(d.custom_values, '{}'::jsonb),
+            '{programa_negocio}',
+            to_jsonb(c.custom_values->>'programa_posgrado'),
+            true
+        ),
+        categories = case
+            when lower(unaccent(c.custom_values->>'programa_posgrado')) like '%doctor%' then array['doctorado']::text[]
+            when lower(unaccent(c.custom_values->>'programa_posgrado')) like '%maestr%' then array['maestria']::text[]
+            else d.categories
+        end
+    from public.contacts c
+    where d.contact_ids is not null
+      and array_length(d.contact_ids, 1) = 1
+      and d.contact_ids[1] = c.id
+      and nullif(trim(coalesce(c.custom_values->>'programa_posgrado', '')), '') is not null;
+end $$;

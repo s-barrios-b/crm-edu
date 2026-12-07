@@ -43,6 +43,32 @@ function formatStageLabel(stage: string): string {
   return DEAL_STAGE_LABELS[stage] ?? stage;
 }
 
+function deriveCategoryFromProgram(program?: string | null): string | null {
+  if (!program) return null;
+  const norm = program
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (norm.includes("doctor")) return "doctorado";
+  if (norm.includes("maestr")) return "maestria";
+  return null;
+}
+
+function normalizeDealCategoryFromCustomValues(
+  data: Record<string, unknown>,
+): void {
+  const cv =
+    data.custom_values && typeof data.custom_values === "object"
+      ? (data.custom_values as Record<string, unknown>)
+      : null;
+  const programa =
+    typeof cv?.programa_negocio === "string" ? cv.programa_negocio.trim() : "";
+  const derived = deriveCategoryFromProgram(programa);
+  if (derived) {
+    data.categories = [derived];
+  }
+}
+
 async function recordDealStageMilestone(
   db: Pool,
   params: {
@@ -477,6 +503,9 @@ export async function handleDataRoute(
     ) {
       data.sales_id = currentSale.id;
     }
+    if (resource === "deals") {
+      normalizeDealCategoryFromCustomValues(data);
+    }
     const { text, values } = buildInsertQuery(resource, data);
     const { rows } = await db.query(text, values);
     if (rows[0]?.id != null) {
@@ -522,6 +551,7 @@ export async function handleDataRoute(
 
     if (resource === "deals") {
       patchData.updated_at = new Date().toISOString();
+      normalizeDealCategoryFromCustomValues(patchData);
     }
 
     let previousDeal: {
@@ -555,6 +585,37 @@ export async function handleDataRoute(
       action: "update",
       changes: { fields: Object.keys(patchData) },
     });
+
+    // Keep linked single-contact deals synchronized when contact's program changes
+    if (resource === "contacts") {
+      const contactCv =
+        rows[0].custom_values && typeof rows[0].custom_values === "object"
+          ? (rows[0].custom_values as Record<string, unknown>)
+          : null;
+      const programa =
+        typeof contactCv?.programa_posgrado === "string"
+          ? contactCv.programa_posgrado.trim()
+          : "";
+      const derivedCategory = deriveCategoryFromProgram(programa);
+      if (programa && derivedCategory) {
+        await db.query(
+          `UPDATE public.deals
+           SET custom_values = jsonb_set(
+                 coalesce(custom_values, '{}'::jsonb),
+                 '{programa_negocio}',
+                 to_jsonb($1::text),
+                 true
+               ),
+               categories = ARRAY[$2::text],
+               updated_at = now()
+           WHERE contact_ids IS NOT NULL
+             AND array_length(contact_ids, 1) = 1
+             AND contact_ids[1] = $3::bigint
+             AND archived_at IS NULL`,
+          [programa, derivedCategory, actionOrId],
+        );
+      }
+    }
 
     if (
       resource === "deals" &&

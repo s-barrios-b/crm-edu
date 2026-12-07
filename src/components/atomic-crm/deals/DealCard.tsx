@@ -52,8 +52,15 @@ export const DealCardContent = ({
     });
   };
   const categoriesLabel = formatDealCategories(dealCategories, deal.categories);
-  const cohorte = String(deal.custom_values?.cohorte_negocio || "").trim();
-  const subtitle = [categoriesLabel, cohorte].filter(Boolean).join(" · ");
+  const programaLabel = String(
+    deal.custom_values?.programa_negocio || "",
+  ).trim();
+  const cohorte = String(
+    deal.period || deal.custom_values?.cohorte_negocio || "",
+  ).trim();
+  const subtitle = [programaLabel || categoriesLabel, cohorte]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div

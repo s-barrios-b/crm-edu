@@ -3,6 +3,13 @@ import { CheckCircle2, GraduationCap, Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import cucHorizontalLogo from "../root/logos/logo_cuc_horizontal_dark.svg";
@@ -258,69 +265,119 @@ export const PublicLeadFormPage = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="lead_nivel">Nivel de estudios</Label>
-                    <select
-                      id="lead_nivel"
-                      className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                    <Select
                       value={nivelPosgrado}
-                      onChange={(e) => setNivelPosgrado(e.target.value)}
+                      onValueChange={setNivelPosgrado}
                     >
-                      {options.niveles.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        id="lead_nivel"
+                        className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl shadow-md">
+                        {options.niveles.map((item) => (
+                          <SelectItem
+                            key={item}
+                            value={item}
+                            className="rounded-md text-sm"
+                          >
+                            {item}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="lead_modalidad">Modalidad</Label>
-                    <select
-                      id="lead_modalidad"
-                      className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                      value={modalidad}
-                      onChange={(e) => setModalidad(e.target.value)}
-                    >
-                      {options.modalidades.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
+                    <Select value={modalidad} onValueChange={setModalidad}>
+                      <SelectTrigger
+                        id="lead_modalidad"
+                        className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl shadow-md">
+                        {options.modalidades.map((item) => (
+                          <SelectItem
+                            key={item}
+                            value={item}
+                            className="rounded-md text-sm"
+                          >
+                            {item}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="lead_programa">Programa de interés *</Label>
-                    <select
-                      id="lead_programa"
-                      required
-                      className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                      value={programaPosgrado}
-                      onChange={(e) => setProgramaPosgrado(e.target.value)}
+                    <Select
+                      value={programaPosgrado || "__none__"}
+                      onValueChange={(val) =>
+                        setProgramaPosgrado(val === "__none__" ? "" : val)
+                      }
                     >
-                      <option value="">Selecciona un programa...</option>
-                      {options.programas.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        id="lead_programa"
+                        className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none"
+                      >
+                        <SelectValue placeholder="Selecciona un programa..." />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl shadow-md">
+                        <SelectItem
+                          value="__none__"
+                          className="rounded-md text-sm"
+                        >
+                          Selecciona un programa...
+                        </SelectItem>
+                        {options.programas.map((item) => (
+                          <SelectItem
+                            key={item}
+                            value={item}
+                            className="rounded-md text-sm"
+                          >
+                            {item}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="lead_cohorte">Cohorte / Periodo</Label>
-                    <select
-                      id="lead_cohorte"
-                      className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                      value={cohorte}
-                      onChange={(e) => setCohorte(e.target.value)}
+                    <Select
+                      value={cohorte || "__none__"}
+                      onValueChange={(val) =>
+                        setCohorte(val === "__none__" ? "" : val)
+                      }
                     >
-                      <option value="">Selecciona una cohorte...</option>
-                      {options.cohortes.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        id="lead_cohorte"
+                        className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none"
+                      >
+                        <SelectValue placeholder="Selecciona una cohorte..." />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl shadow-md">
+                        <SelectItem
+                          value="__none__"
+                          className="rounded-md text-sm"
+                        >
+                          Selecciona una cohorte...
+                        </SelectItem>
+                        {options.cohortes.map((item) => (
+                          <SelectItem
+                            key={item}
+                            value={item}
+                            className="rounded-md text-sm"
+                          >
+                            {item}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 

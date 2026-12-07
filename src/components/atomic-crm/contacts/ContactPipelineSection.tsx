@@ -11,6 +11,13 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { findDealLabel } from "../deals/dealUtils";
 import { getStageBadgeClassName } from "../misc/stageMilestoneUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
@@ -43,6 +50,15 @@ export const ContactPipelineSection = ({
   const defaultPrograma = String(
     contact.custom_values?.programa_posgrado || "Posgrado CUC",
   );
+  const inferCategoryFromProgram = (program: string) => {
+    const norm = program
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    if (norm.includes("doctor")) return "doctorado";
+    if (norm.includes("maestr")) return "maestria";
+    return dealCategories[0]?.value ?? "maestria";
+  };
   const defaultName = `${defaultPrograma} — ${[
     contact.first_name,
     contact.last_name,
@@ -55,8 +71,8 @@ export const ContactPipelineSection = ({
   const [newDealStage, setNewDealStage] = useState(
     dealStages[0]?.value ?? "interesado",
   );
-  const [newDealCategory, setNewDealCategory] = useState(
-    dealCategories[0]?.value ?? "maestria",
+  const [newDealCategory, setNewDealCategory] = useState(() =>
+    inferCategoryFromProgram(defaultPrograma),
   );
 
   const {
@@ -236,23 +252,29 @@ export const ContactPipelineSection = ({
                       {findDealLabel(dealStages, deal.stage) ?? deal.stage}
                     </span>
                   ) : (
-                    <select
-                      aria-label={`Etapa de ${deal.name}`}
+                    <Select
                       disabled={isUpdating}
                       value={deal.stage}
-                      onChange={(e) => handleStageChange(deal, e.target.value)}
-                      className={`h-7 rounded-md border px-2 text-xs font-semibold cursor-pointer focus:outline-none ${getStageBadgeClassName(deal.stage)}`}
+                      onValueChange={(value) => handleStageChange(deal, value)}
                     >
-                      {dealStages.map((st) => (
-                        <option
-                          key={st.value}
-                          value={st.value}
-                          className="bg-background text-foreground font-normal"
-                        >
-                          {st.label}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        aria-label={`Etapa de ${deal.name}`}
+                        className={`h-7 w-auto gap-1.5 rounded-md border px-2 text-xs font-semibold shadow-none focus-visible:ring-2 focus-visible:ring-ring/30 ${getStageBadgeClassName(deal.stage)}`}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl shadow-md">
+                        {dealStages.map((st) => (
+                          <SelectItem
+                            key={st.value}
+                            value={st.value}
+                            className="rounded-md text-xs"
+                          >
+                            {st.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
                 </div>
               </div>
@@ -303,28 +325,38 @@ export const ContactPipelineSection = ({
             required
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <select
-              value={newDealStage}
-              onChange={(e) => setNewDealStage(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-            >
-              {dealStages.map((st) => (
-                <option key={st.value} value={st.value}>
-                  Etapa: {st.label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={newDealCategory}
-              onChange={(e) => setNewDealCategory(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-            >
-              {dealCategories.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  Nivel: {cat.label}
-                </option>
-              ))}
-            </select>
+            <Select value={newDealStage} onValueChange={setNewDealStage}>
+              <SelectTrigger className="h-8 rounded-lg border-input bg-background px-2.5 text-xs shadow-none">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl shadow-md">
+                {dealStages.map((st) => (
+                  <SelectItem
+                    key={st.value}
+                    value={st.value}
+                    className="rounded-md text-xs"
+                  >
+                    Etapa: {st.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={newDealCategory} onValueChange={setNewDealCategory}>
+              <SelectTrigger className="h-8 rounded-lg border-input bg-background px-2.5 text-xs shadow-none">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl shadow-md">
+                {dealCategories.map((cat) => (
+                  <SelectItem
+                    key={cat.value}
+                    value={cat.value}
+                    className="rounded-md text-xs"
+                  >
+                    Nivel: {cat.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="flex justify-end gap-1.5">
             <Button

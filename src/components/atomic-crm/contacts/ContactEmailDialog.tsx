@@ -27,6 +27,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
 const MAX_ATTACHMENTS = 5;
@@ -364,25 +371,39 @@ export const ContactEmailDialog = ({
                 Guardar como plantilla
               </Button>
             </div>
-            <select
-              id="email_template"
-              className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-              value={selectedTemplateId}
-              onChange={(e) => handleSelectTemplate(e.target.value)}
+            <Select
+              value={selectedTemplateId || "__none__"}
+              onValueChange={(val) =>
+                handleSelectTemplate(val === "__none__" ? "" : val)
+              }
             >
-              <option value="">Seleccionar plantilla (opcional)...</option>
-              {templates.map((tpl) => {
-                const stagePrefix = tpl.stage
-                  ? `[${findDealLabel(dealStages, tpl.stage) ?? tpl.stage}] `
-                  : "[General] ";
-                return (
-                  <option key={tpl.id} value={tpl.id}>
-                    {stagePrefix}
-                    {tpl.name} {tpl.is_shared ? "(Compartida)" : "(Personal)"}
-                  </option>
-                );
-              })}
-            </select>
+              <SelectTrigger
+                id="email_template"
+                className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none"
+              >
+                <SelectValue placeholder="Seleccionar plantilla (opcional)..." />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl shadow-md">
+                <SelectItem value="__none__" className="rounded-md text-sm">
+                  Seleccionar plantilla (opcional)...
+                </SelectItem>
+                {templates.map((tpl) => {
+                  const stagePrefix = tpl.stage
+                    ? `[${findDealLabel(dealStages, tpl.stage) ?? tpl.stage}] `
+                    : "[General] ";
+                  return (
+                    <SelectItem
+                      key={tpl.id}
+                      value={String(tpl.id)}
+                      className="rounded-md text-sm"
+                    >
+                      {stagePrefix}
+                      {tpl.name} {tpl.is_shared ? "(Compartida)" : "(Personal)"}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">

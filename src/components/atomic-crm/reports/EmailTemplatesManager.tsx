@@ -7,6 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { RichEmailEditor } from "../contacts/RichEmailEditor";
 import { sanitizeEmailHtml } from "../contacts/sanitizeEmailHtml";
 import { findDealLabel } from "../deals/dealUtils";
@@ -172,18 +179,33 @@ export const EmailTemplatesManager = () => {
               </div>
               <div className="space-y-1.5">
                 <Label>Etapa del embudo</Label>
-                <select
-                  className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                  value={stage}
-                  onChange={(e) => setStage(e.target.value)}
+                <Select
+                  value={stage || "__general__"}
+                  onValueChange={(val) =>
+                    setStage(val === "__general__" ? "" : val)
+                  }
                 >
-                  <option value="">General (todas las etapas)</option>
-                  {dealStages.map((st) => (
-                    <option key={st.value} value={st.value}>
-                      {st.label}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl shadow-md">
+                    <SelectItem
+                      value="__general__"
+                      className="rounded-md text-sm"
+                    >
+                      General (todas las etapas)
+                    </SelectItem>
+                    {dealStages.map((st) => (
+                      <SelectItem
+                        key={st.value}
+                        value={st.value}
+                        className="rounded-md text-sm"
+                      >
+                        {st.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Asunto</Label>
@@ -250,19 +272,28 @@ export const EmailTemplatesManager = () => {
             <Label className="text-xs text-muted-foreground whitespace-nowrap">
               Filtrar por etapa:
             </Label>
-            <select
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-              value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value)}
-            >
-              <option value="all">Todas las etapas</option>
-              {dealStages.map((st) => (
-                <option key={st.value} value={st.value}>
-                  {st.label}
-                </option>
-              ))}
-              <option value="general">Sin etapa (General)</option>
-            </select>
+            <Select value={stageFilter} onValueChange={setStageFilter}>
+              <SelectTrigger className="h-8 w-auto min-w-[160px] rounded-lg border-input bg-background px-2.5 text-xs shadow-none">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl shadow-md">
+                <SelectItem value="all" className="rounded-md text-xs">
+                  Todas las etapas
+                </SelectItem>
+                {dealStages.map((st) => (
+                  <SelectItem
+                    key={st.value}
+                    value={st.value}
+                    className="rounded-md text-xs"
+                  >
+                    {st.label}
+                  </SelectItem>
+                ))}
+                <SelectItem value="general" className="rounded-md text-xs">
+                  Sin etapa (General)
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </CardHeader>
         <CardContent>

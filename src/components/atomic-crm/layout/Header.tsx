@@ -13,6 +13,13 @@ import { RefreshButton } from "@/components/admin/refresh-button";
 import { ThemeModeToggle } from "@/components/admin/theme-mode-toggle";
 import { UserMenu } from "@/components/admin/user-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 import { useConfigurationContext } from "../root/ConfigurationContext";
 import { usePeriodContext } from "../root/PeriodContext";
@@ -98,20 +105,32 @@ const Header = () => {
                   ) : (
                     <Calendar className="h-3.5 w-3.5 shrink-0" />
                   )}
-                  <select
-                    aria-label="Periodo activo"
+                  <Select
                     value={selectedPeriod}
-                    onChange={(e) => setSelectedPeriod(e.target.value)}
-                    className="bg-transparent text-xs font-medium text-white focus:outline-none cursor-pointer [&>option]:text-foreground [&>option]:bg-background"
+                    onValueChange={setSelectedPeriod}
                   >
-                    {periods.map((p) => (
-                      <option key={p.code} value={p.code}>
-                        {p.code}
-                        {p.status === "closed" ? " (Cerrado)" : ""}
-                      </option>
-                    ))}
-                    <option value="all">Todos</option>
-                  </select>
+                    <SelectTrigger
+                      aria-label="Periodo activo"
+                      className="h-auto w-auto gap-1 border-0 bg-transparent p-0 text-xs font-medium text-white shadow-none focus-visible:ring-0 [&_svg]:text-white/80"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl shadow-md">
+                      {periods.map((p) => (
+                        <SelectItem
+                          key={p.code}
+                          value={p.code}
+                          className="rounded-md text-xs"
+                        >
+                          {p.code}
+                          {p.status === "closed" ? " (Cerrado)" : ""}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="all" className="rounded-md text-xs">
+                        Todos
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <GlobalSearchButton />
                 <div className="flex items-center [&_button]:text-white [&_button:hover]:bg-white/15 [&_button:hover]:text-white">

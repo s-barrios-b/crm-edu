@@ -57,6 +57,7 @@ export function useRealtimeSync(enabled = true) {
           keysToInvalidate.add("contacts_summary");
           keysToInvalidate.add("contact_notes");
           keysToInvalidate.add("applicant-checklist");
+          keysToInvalidate.add("deals");
         } else if (
           ev.entity_type === "deals" ||
           ev.entity_type === "deal_notes"

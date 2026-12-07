@@ -21,6 +21,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CustomFieldDefinition } from "../misc/CustomFieldsInputs";
 import { findDealLabel } from "../deals/dealUtils";
@@ -387,21 +394,36 @@ export const ConsolidatedReportsPage = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b">
                 <div className="flex flex-wrap items-center gap-2">
                   <Bookmark className="h-4 w-4 text-muted-foreground" />
-                  <select
-                    aria-label="Vistas guardadas"
-                    className="h-8 rounded-md border bg-background px-2 text-xs min-w-[200px]"
-                    value={selectedViewId}
-                    onChange={(e) => handleApplySavedView(e.target.value)}
+                  <Select
+                    value={selectedViewId || "__none__"}
+                    onValueChange={(val) =>
+                      handleApplySavedView(val === "__none__" ? "" : val)
+                    }
                   >
-                    <option value="">
-                      Vistas guardadas ({savedViews.length})
-                    </option>
-                    {savedViews.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name} {v.is_shared ? "(Compartida)" : "(Personal)"}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      aria-label="Vistas guardadas"
+                      className="h-8 w-auto min-w-[200px] rounded-lg border-input bg-background px-2.5 text-xs shadow-none"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl shadow-md">
+                      <SelectItem
+                        value="__none__"
+                        className="rounded-md text-xs"
+                      >
+                        Vistas guardadas ({savedViews.length})
+                      </SelectItem>
+                      {savedViews.map((v) => (
+                        <SelectItem
+                          key={v.id}
+                          value={String(v.id)}
+                          className="rounded-md text-xs"
+                        >
+                          {v.name} {v.is_shared ? "(Compartida)" : "(Personal)"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   {selectedViewId ? (
                     <Button
                       type="button"
@@ -498,66 +520,124 @@ export const ConsolidatedReportsPage = () => {
                 </div>
                 <div>
                   <Label className="text-xs">Gestor</Label>
-                  <select
-                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-                    value={salesId}
-                    onChange={(e) => setSalesId(e.target.value)}
+                  <Select
+                    value={salesId || "__all__"}
+                    onValueChange={(val) =>
+                      setSalesId(val === "__all__" ? "" : val)
+                    }
                   >
-                    <option value="">Todos los gestores</option>
-                    {data?.sales.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.first_name} {s.last_name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl shadow-md">
+                      <SelectItem
+                        value="__all__"
+                        className="rounded-md text-sm"
+                      >
+                        Todos los gestores
+                      </SelectItem>
+                      {data?.sales.map((s) => (
+                        <SelectItem
+                          key={s.id}
+                          value={String(s.id)}
+                          className="rounded-md text-sm"
+                        >
+                          {s.first_name} {s.last_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <Label className="text-xs">Etapa</Label>
-                  <select
-                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-                    value={stage}
-                    onChange={(e) => setStage(e.target.value)}
+                  <Select
+                    value={stage || "__all__"}
+                    onValueChange={(val) =>
+                      setStage(val === "__all__" ? "" : val)
+                    }
                   >
-                    <option value="">Todas las etapas</option>
-                    {dealStages.map((st) => (
-                      <option key={st.value} value={st.value}>
-                        {st.label}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl shadow-md">
+                      <SelectItem
+                        value="__all__"
+                        className="rounded-md text-sm"
+                      >
+                        Todas las etapas
+                      </SelectItem>
+                      {dealStages.map((st) => (
+                        <SelectItem
+                          key={st.value}
+                          value={st.value}
+                          className="rounded-md text-sm"
+                        >
+                          {st.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <Label className="text-xs">Periodo</Label>
-                  <select
-                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-                    value={period}
-                    onChange={(e) => setPeriod(e.target.value)}
+                  <Select
+                    value={period || "__all__"}
+                    onValueChange={(val) =>
+                      setPeriod(val === "__all__" ? "" : val)
+                    }
                   >
-                    <option value="">Todos los periodos</option>
-                    {(periods ?? ["2026-2", "2027-1"]).map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl shadow-md">
+                      <SelectItem
+                        value="__all__"
+                        className="rounded-md text-sm"
+                      >
+                        Todos los periodos
+                      </SelectItem>
+                      {(periods ?? ["2026-2", "2027-1"]).map((p) => (
+                        <SelectItem
+                          key={p}
+                          value={p}
+                          className="rounded-md text-sm"
+                        >
+                          {p}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <Label className="text-xs">Variable</Label>
-                  <select
-                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-                    value={fieldKey}
-                    onChange={(e) => {
-                      setFieldKey(e.target.value);
+                  <Select
+                    value={fieldKey || "__all__"}
+                    onValueChange={(val) => {
+                      setFieldKey(val === "__all__" ? "" : val);
                       setFieldValue("");
                     }}
                   >
-                    <option value="">Todas</option>
-                    {data?.customFields.map((f) => (
-                      <option key={f.key} value={f.key}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl shadow-md">
+                      <SelectItem
+                        value="__all__"
+                        className="rounded-md text-sm"
+                      >
+                        Todas
+                      </SelectItem>
+                      {data?.customFields.map((f) => (
+                        <SelectItem
+                          key={f.key}
+                          value={f.key}
+                          className="rounded-md text-sm"
+                        >
+                          {f.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <Label className="text-xs">Valor variable</Label>
@@ -987,30 +1067,52 @@ const CustomFieldsManager = () => {
             </div>
             <div>
               <Label className="text-xs">Aplica a</Label>
-              <select
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              <Select
                 value={entityType}
-                onChange={(e) =>
-                  setEntityType(e.target.value as "contact" | "deal")
+                onValueChange={(val) =>
+                  setEntityType(val as "contact" | "deal")
                 }
               >
-                <option value="contact">Contacto</option>
-                <option value="deal">Negocio</option>
-              </select>
+                <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl shadow-md">
+                  <SelectItem value="contact" className="rounded-md text-sm">
+                    Contacto
+                  </SelectItem>
+                  <SelectItem value="deal" className="rounded-md text-sm">
+                    Negocio
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label className="text-xs">Tipo de dato</Label>
-              <select
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              <Select
                 value={fieldType}
-                onChange={(e) => setFieldType(e.target.value as any)}
+                onValueChange={(val) => setFieldType(val as any)}
               >
-                <option value="select">Lista desplegable</option>
-                <option value="text">Texto</option>
-                <option value="number">Número (métrica)</option>
-                <option value="boolean">Sí / No</option>
-                <option value="date">Fecha</option>
-              </select>
+                <SelectTrigger className="h-9 w-full rounded-lg border-input bg-background px-2.5 text-sm shadow-none">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl shadow-md">
+                  <SelectItem value="select" className="rounded-md text-sm">
+                    Lista desplegable
+                  </SelectItem>
+                  <SelectItem value="text" className="rounded-md text-sm">
+                    Texto
+                  </SelectItem>
+                  <SelectItem value="number" className="rounded-md text-sm">
+                    Número (métrica)
+                  </SelectItem>
+                  <SelectItem value="boolean" className="rounded-md text-sm">
+                    Sí / No
+                  </SelectItem>
+                  <SelectItem value="date" className="rounded-md text-sm">
+                    Fecha
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <Button type="submit" disabled={createMutation.isPending}>
               <Plus className="h-4 w-4 mr-1" />
