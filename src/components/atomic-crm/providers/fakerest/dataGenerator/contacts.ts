@@ -100,6 +100,7 @@ export const generateContacts = (db: Db, size = 500): Required<Contact>[] => {
       latest_deal_id: null,
       latest_deal_stage: null,
       latest_deal_name: null,
+      latest_deal_period: null,
       nb_deals: 0,
     };
   });
