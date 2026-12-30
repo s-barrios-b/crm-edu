@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool } from "@neondatabase/serverless";
-import { hashPassword, jsonResponse, type SessionSale } from "../auth.js";
+import { hashPasswordAsync, jsonResponse, type SessionSale } from "../auth.js";
 import { isEmailConfigured, sendEmail } from "../mailer.js";
+import { getCanonicalBaseUrl, parseJsonBody } from "../security.js";
 
 export async function handleUsersRoute(
   req: Request,
@@ -14,14 +15,17 @@ export async function handleUsersRoute(
     if (!currentSale.administrator) {
       return jsonResponse({ message: "Not Authorized" }, 403);
     }
-    const body = (await req.json()) as {
+    const body = await parseJsonBody<{
       email?: string;
       password?: string;
       first_name?: string;
       last_name?: string;
       administrator?: boolean;
       disabled?: boolean;
-    };
+    }>(req);
+    if (!body) {
+      return jsonResponse({ message: "Cuerpo JSON inválido." }, 400);
+    }
     const email = body.email?.trim().toLowerCase();
     const password = body.password?.trim();
     if (!email || !body.first_name || !body.last_name) {
@@ -57,34 +61,45 @@ export async function handleUsersRoute(
       );
     }
 
-    const passwordHash = hashPassword(password);
+    const passwordHash = await hashPasswordAsync(password);
+    const client = await db.connect();
+    let createdSale: unknown;
+    try {
+      await client.query("BEGIN");
+      const { rows: userRows } = await client.query<{ id: string }>(
+        `INSERT INTO public.auth_users (email, password_hash)
+         VALUES ($1, $2)
+         RETURNING id`,
+        [email, passwordHash],
+      );
 
-    const { rows: userRows } = await db.query<{ id: string }>(
-      `INSERT INTO public.auth_users (email, password_hash)
-       VALUES ($1, $2)
-       RETURNING id`,
-      [email, passwordHash],
-    );
+      const { rows: saleRows } = await client.query(
+        `INSERT INTO public.sales (first_name, last_name, email, user_id, administrator, disabled)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, first_name, last_name, email, administrator, user_id, avatar, disabled, secondary_emails`,
+        [
+          body.first_name.trim(),
+          body.last_name.trim(),
+          email,
+          userRows[0].id,
+          Boolean(body.administrator),
+          Boolean(body.disabled),
+        ],
+      );
+      createdSale = saleRows[0];
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
 
-    const { rows: saleRows } = await db.query(
-      `INSERT INTO public.sales (first_name, last_name, email, user_id, administrator, disabled)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, first_name, last_name, email, administrator, user_id, avatar, disabled, secondary_emails`,
-      [
-        body.first_name.trim(),
-        body.last_name.trim(),
-        email,
-        userRows[0].id,
-        Boolean(body.administrator),
-        Boolean(body.disabled),
-      ],
-    );
-
-    return jsonResponse({ data: saleRows[0] }, 201);
+    return jsonResponse({ data: createdSale }, 201);
   }
 
   if (apiPath === "/users" && req.method === "PATCH") {
-    const body = (await req.json()) as {
+    const body = await parseJsonBody<{
       sales_id?: number;
       email?: string;
       password?: string;
@@ -94,7 +109,10 @@ export async function handleUsersRoute(
       administrator?: boolean;
       disabled?: boolean;
       avatar?: unknown;
-    };
+    }>(req);
+    if (!body) {
+      return jsonResponse({ message: "Cuerpo JSON inválido." }, 400);
+    }
     const targetSalesId = Number(body.sales_id);
     if (!targetSalesId) {
       return jsonResponse({ message: "sales_id is required" }, 400);
@@ -162,7 +180,7 @@ export async function handleUsersRoute(
       }
       await db.query(
         `UPDATE public.auth_users SET password_hash = $1, updated_at = now() WHERE id = $2`,
-        [hashPassword(nextPassword), target.user_id],
+        [await hashPasswordAsync(nextPassword), target.user_id],
       );
     }
 
@@ -206,7 +224,10 @@ export async function handleUsersRoute(
   }
 
   if (apiPath === "/users/password" && req.method === "PATCH") {
-    const body = (await req.json()) as { sales_id?: number };
+    const body = await parseJsonBody<{ sales_id?: number }>(req);
+    if (!body) {
+      return jsonResponse({ message: "Cuerpo JSON inválido." }, 400);
+    }
     const targetSalesId = Number(body.sales_id);
     if (!currentSale.administrator && currentSale.id !== targetSalesId) {
       return jsonResponse({ message: "Not Authorized" }, 403);
@@ -230,13 +251,7 @@ export async function handleUsersRoute(
       [tokenHash, expiresAt, rows[0].user_id],
     );
 
-    const proto =
-      req.headers.get("x-forwarded-proto") || url.protocol.replace(":", "");
-    const host =
-      req.headers.get("x-forwarded-host") ||
-      req.headers.get("host") ||
-      url.host;
-    const resetUrl = `${proto}://${host}/#/set-password?token=${rawToken}`;
+    const resetUrl = `${getCanonicalBaseUrl(req)}/#/set-password?token=${rawToken}`;
 
     if (isEmailConfigured()) {
       await sendEmail({
@@ -244,7 +259,7 @@ export async function handleUsersRoute(
         subject: "Restablecer contraseña - CRM Edu",
         html: `<p>Haz clic en el siguiente enlace para definir tu contraseña:</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
       }).catch((err) => console.error("Password reset email error:", err));
-    } else {
+    } else if (process.env.NODE_ENV !== "production") {
       console.warn(
         `[Auth] Password reset link for ${rows[0].email}: ${resetUrl}`,
       );

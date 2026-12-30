@@ -1,18 +1,48 @@
 import type { Pool } from "@neondatabase/serverless";
 import { jsonResponse, type SessionSale } from "../auth.js";
-import { getPusherPublicConfig } from "../pusher.js";
+import { isEntityReadableBySale } from "../periodGuard.js";
+import {
+  getPusherPublicConfig,
+  PUSHER_PRIVATE_CHANNEL,
+  signPusherChannelAuth,
+} from "../pusher.js";
+import { parseJsonBody } from "../security.js";
 
 export async function handleSyncRoute(
   req: Request,
   url: URL,
   apiPath: string,
   db: Pool,
-  _currentSale: SessionSale,
+  currentSale: SessionSale,
 ): Promise<Response | null> {
   if (apiPath === "/sync/config" && req.method === "GET") {
     const res = jsonResponse(getPusherPublicConfig());
     res.headers.set("Cache-Control", "no-store");
     return res;
+  }
+
+  // POST /api/pusher/auth — Authenticate private Pusher channel subscriptions
+  if (apiPath === "/pusher/auth" && req.method === "POST") {
+    const body = await parseJsonBody<{
+      socket_id?: string;
+      channel_name?: string;
+    }>(req);
+    const socketId = body?.socket_id?.trim() || "";
+    const channelName = body?.channel_name?.trim() || "";
+
+    if (!socketId || channelName !== PUSHER_PRIVATE_CHANNEL) {
+      return jsonResponse({ message: "Canal o socket_id inválido." }, 403);
+    }
+
+    const auth = signPusherChannelAuth(socketId, channelName);
+    if (!auth) {
+      return jsonResponse(
+        { message: "Pusher no está configurado en el servidor." },
+        501,
+      );
+    }
+
+    return jsonResponse({ auth }, 200, { "Cache-Control": "no-store" });
   }
 
   if (apiPath !== "/sync/events" || req.method !== "GET") {
@@ -64,9 +94,27 @@ export async function handleSyncRoute(
 
   const latestId = rows.length > 0 ? Number(rows[rows.length - 1].id) : sinceId;
 
+  const visibleEvents = currentSale.administrator
+    ? rows
+    : (
+        await Promise.all(
+          rows.map(async (ev) => ({
+            ev,
+            allowed: await isEntityReadableBySale(
+              db,
+              ev.entity_type,
+              ev.entity_id,
+              currentSale,
+            ),
+          })),
+        )
+      )
+        .filter((x) => x.allowed)
+        .map((x) => x.ev);
+
   const res = jsonResponse({
     latestId,
-    events: rows,
+    events: visibleEvents,
   });
   res.headers.set("Cache-Control", "no-store");
   return res;

@@ -61,7 +61,7 @@ describe("neon authProvider fresh-visit login enforcement", () => {
     vi.restoreAllMocks();
   });
 
-  it("forces login on a fresh navigation even if stale localStorage/sessionStorage existed", async () => {
+  it("forces login on a fresh navigation without calling global /api/auth/logout (preserves other tabs)", async () => {
     mockNavigationType("navigate");
     localStorageMock.setItem(
       "RaStore.auth.current_sale",
@@ -84,9 +84,10 @@ describe("neon authProvider fresh-visit login enforcement", () => {
 
     expect(localStorageMock.getItem("RaStore.auth.current_sale")).toBeNull();
     expect(sessionStorageMock.getItem("crm_edu.tab_authenticated")).toBeNull();
-    expect(fetchMock).toHaveBeenCalledWith(
+    // Must NOT log out other active tabs sharing the HttpOnly cookie
+    expect(fetchMock).not.toHaveBeenCalledWith(
       "/api/auth/logout",
-      expect.objectContaining({ method: "POST", credentials: "include" }),
+      expect.anything(),
     );
   });
 

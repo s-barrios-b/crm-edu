@@ -249,14 +249,74 @@ export async function assertResourceWriteAllowed(
       return assertContactWritableBySale(db, id, currentSale, incomingCohorte);
     }
     if (action === "updateMany" && ids && ids.length > 0) {
-      for (const cid of ids) {
-        const err = await assertContactWritableBySale(
+      const numericIds = ids
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n > 0);
+      if (numericIds.length === 0) return null;
+
+      if (incomingCohorte) {
+        const targetErr = await assertPeriodWritableBySale(
           db,
-          cid,
-          currentSale,
           incomingCohorte,
+          currentSale,
         );
-        if (err) return err;
+        if (targetErr) return targetErr;
+      }
+
+      // Vectorized check (avoids N+1 queries per contact)
+      const [{ rows: contactRows }, { rows: dealRows }] = await Promise.all([
+        db.query<{
+          id: number;
+          cohorte: string | null;
+        }>(
+          `SELECT id, NULLIF(trim(coalesce(custom_values->>'cohorte', '')), '') AS cohorte
+           FROM public.contacts
+           WHERE id = ANY($1::bigint[])`,
+          [numericIds],
+        ),
+        db.query<{
+          contact_id: number;
+          period: string | null;
+        }>(
+          `SELECT cid AS contact_id, NULLIF(trim(coalesce(d.period, '')), '') AS period
+           FROM public.deals d, unnest(d.contact_ids) AS cid
+           WHERE cid = ANY($1::bigint[]) AND d.archived_at IS NULL`,
+          [numericIds],
+        ),
+      ]);
+
+      const byCode = new Map(periods.map((p) => [p.code, p]));
+      const hasAnyWritablePeriod = periods.some((p) =>
+        isPeriodWritableByGestor(p, currentSale.id),
+      );
+      const linkedByContact = new Map<number, Set<string>>();
+      for (const r of contactRows) {
+        const set = linkedByContact.get(Number(r.id)) ?? new Set<string>();
+        if (r.cohorte?.trim()) set.add(r.cohorte.trim());
+        linkedByContact.set(Number(r.id), set);
+      }
+      for (const d of dealRows) {
+        const set =
+          linkedByContact.get(Number(d.contact_id)) ?? new Set<string>();
+        if (d.period?.trim()) set.add(d.period.trim());
+        linkedByContact.set(Number(d.contact_id), set);
+      }
+
+      for (const cid of numericIds) {
+        const codes = linkedByContact.get(cid);
+        if (!codes || codes.size === 0) {
+          if (!hasAnyWritablePeriod) return forbiddenPeriodResponse(null);
+          continue;
+        }
+        const matched = Array.from(codes)
+          .map((c) => byCode.get(c))
+          .filter((p): p is PeriodPolicyRow => Boolean(p));
+        if (
+          matched.length > 0 &&
+          !matched.some((p) => isPeriodWritableByGestor(p, currentSale.id))
+        ) {
+          return forbiddenPeriodResponse(matched[0].code);
+        }
       }
     }
     return null;
@@ -337,9 +397,13 @@ export function buildPeriodVisibilityCondition(
 ): string | null {
   if (currentSale.administrator) return null;
 
-  if (resource === "deals") {
+  const pushSaleParam = () => {
     params.push(Number(currentSale.id));
-    const saleParam = `$${params.length}::bigint`;
+    return `$${params.length}::bigint`;
+  };
+
+  if (resource === "deals") {
+    const saleParam = pushSaleParam();
     return `NOT EXISTS (
       SELECT 1 FROM public.periods p
       WHERE p.code = public."deals"."period"
@@ -351,8 +415,7 @@ export function buildPeriodVisibilityCondition(
   }
 
   if (resource === "contacts_summary") {
-    params.push(Number(currentSale.id));
-    const saleParam = `$${params.length}::bigint`;
+    const saleParam = pushSaleParam();
     return `NOT EXISTS (
       SELECT 1 FROM public.periods p
       WHERE p.code = COALESCE(
@@ -366,5 +429,118 @@ export function buildPeriodVisibilityCondition(
     )`;
   }
 
+  if (resource === "contacts") {
+    const saleParam = pushSaleParam();
+    return `NOT EXISTS (
+      SELECT 1 FROM public.periods p
+      WHERE p.code = COALESCE(
+        (
+          SELECT NULLIF(trim(d.period), '')
+          FROM public.deals d
+          WHERE d.contact_ids @> ARRAY[public."contacts"."id"]
+            AND d.archived_at IS NULL
+          ORDER BY d.updated_at DESC NULLS LAST, d.id DESC
+          LIMIT 1
+        ),
+        NULLIF(trim(public."contacts"."custom_values"->>'cohorte'), '')
+      )
+        AND (
+          (p.status = 'closed' AND p.allow_gestor_view_when_closed = false)
+          OR (cardinality(p.allowed_sales_ids) > 0 AND NOT (${saleParam} = ANY(p.allowed_sales_ids)))
+        )
+    )`;
+  }
+
+  if (resource === "contact_notes" || resource === "tasks") {
+    const saleParam = pushSaleParam();
+    return `NOT EXISTS (
+      SELECT 1 FROM public.contacts c
+      JOIN public.periods p ON p.code = COALESCE(
+        (
+          SELECT NULLIF(trim(d.period), '')
+          FROM public.deals d
+          WHERE d.contact_ids @> ARRAY[c.id]
+            AND d.archived_at IS NULL
+          ORDER BY d.updated_at DESC NULLS LAST, d.id DESC
+          LIMIT 1
+        ),
+        NULLIF(trim(c.custom_values->>'cohorte'), '')
+      )
+      WHERE c.id = public."${resource}"."contact_id"
+        AND (
+          (p.status = 'closed' AND p.allow_gestor_view_when_closed = false)
+          OR (cardinality(p.allowed_sales_ids) > 0 AND NOT (${saleParam} = ANY(p.allowed_sales_ids)))
+        )
+    )`;
+  }
+
+  if (resource === "deal_notes") {
+    const saleParam = pushSaleParam();
+    return `NOT EXISTS (
+      SELECT 1 FROM public.deals d
+      JOIN public.periods p ON p.code = d.period
+      WHERE d.id = public."deal_notes"."deal_id"
+        AND (
+          (p.status = 'closed' AND p.allow_gestor_view_when_closed = false)
+          OR (cardinality(p.allowed_sales_ids) > 0 AND NOT (${saleParam} = ANY(p.allowed_sales_ids)))
+        )
+    )`;
+  }
+
+  if (resource === "activity_log") {
+    const saleParam = pushSaleParam();
+    return `(
+      (public."activity_log"."deal" IS NULL AND public."activity_log"."contact" IS NULL)
+      OR NOT EXISTS (
+        SELECT 1 FROM public.periods p
+        WHERE p.code = COALESCE(
+          NULLIF(trim(public."activity_log"."deal"->>'period'), ''),
+          NULLIF(trim(public."activity_log"."contact"->'custom_values'->>'cohorte'), '')
+        )
+          AND (
+            (p.status = 'closed' AND p.allow_gestor_view_when_closed = false)
+            OR (cardinality(p.allowed_sales_ids) > 0 AND NOT (${saleParam} = ANY(p.allowed_sales_ids)))
+          )
+      )
+    )`;
+  }
+
   return null;
+}
+
+export async function isEntityReadableBySale(
+  db: Pool,
+  entityType: string,
+  entityId: number | string,
+  currentSale: SessionSale,
+): Promise<boolean> {
+  if (currentSale.administrator) return true;
+
+  const numericId = Number(entityId);
+  if (!Number.isInteger(numericId) || numericId <= 0) return false;
+
+  const params: unknown[] = [numericId];
+  let table: string | null = null;
+  if (entityType === "contacts" || entityType === "contacts_summary") {
+    table = "contacts";
+  } else if (entityType === "deals") {
+    table = "deals";
+  } else if (entityType === "contact_notes") {
+    table = "contact_notes";
+  } else if (entityType === "deal_notes") {
+    table = "deal_notes";
+  } else if (entityType === "tasks") {
+    table = "tasks";
+  } else {
+    return true;
+  }
+
+  const cond = buildPeriodVisibilityCondition(table, currentSale, params);
+  if (!cond) return true;
+
+  const { rows } = await db.query<{ ok: number }>(
+    `SELECT 1 AS ok FROM public."${table}" WHERE id = $1 AND ${cond} LIMIT 1`,
+    params,
+  );
+  return rows.length > 0;
 }

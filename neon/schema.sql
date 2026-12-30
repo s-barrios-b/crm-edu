@@ -1046,3 +1046,64 @@ begin
       and d.contact_ids[1] = c.id
       and nullif(trim(coalesce(c.custom_values->>'programa_posgrado', '')), '') is not null;
 end $$;
+
+-- =============================================================================
+-- 9. Security Tables (OTP Persistence & Distributed Rate Limiting) + Indexes
+-- =============================================================================
+create table if not exists public.register_otps (
+    challenge_id uuid primary key default gen_random_uuid(),
+    email citext not null,
+    salt text not null,
+    code_hmac text not null,
+    attempts integer not null default 0,
+    max_attempts integer not null default 5,
+    expires_at timestamp with time zone not null,
+    consumed_at timestamp with time zone,
+    created_at timestamp with time zone not null default now()
+);
+
+create index if not exists register_otps_email_idx
+    on public.register_otps (email, expires_at desc);
+
+create table if not exists public.auth_rate_limits (
+    bucket_key text primary key,
+    hits integer not null default 1,
+    reset_at timestamp with time zone not null
+);
+
+create index if not exists auth_rate_limits_reset_at_idx
+    on public.auth_rate_limits (reset_at);
+
+-- Performance & integrity indexes (BE-15)
+create index if not exists idx_deals_contact_ids_gin
+    on public.deals using gin (contact_ids);
+
+create index if not exists idx_deals_sales_id
+    on public.deals using btree (sales_id);
+
+create index if not exists idx_deals_stage
+    on public.deals using btree (stage);
+
+create index if not exists idx_contacts_sales_id
+    on public.contacts using btree (sales_id);
+
+create index if not exists idx_auth_users_reset_token_hash
+    on public.auth_users using btree (reset_token_hash)
+    where reset_token_hash is not null;
+
+-- Ensure at most one default period exists before creating unique partial index
+with ranked_defaults as (
+    select id,
+           row_number() over (order by id asc) as rn
+    from public.periods
+    where is_default = true
+)
+update public.periods p
+set is_default = false
+from ranked_defaults r
+where p.id = r.id
+  and r.rn > 1;
+
+create unique index if not exists uq_periods_single_default
+    on public.periods (is_default)
+    where is_default = true;

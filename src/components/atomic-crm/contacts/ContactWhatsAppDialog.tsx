@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { neonQueuedFetch } from "../providers/neon/requestQueue";
 import type { Contact } from "../types";
 import { interpolateEmailTemplate } from "./emailTemplateUtils";
 
@@ -79,7 +80,7 @@ export const ContactWhatsAppDialog = ({
     enabled: open,
     staleTime: 30_000,
     queryFn: async () => {
-      const res = await fetch("/api/email-templates", {
+      const res = await neonQueuedFetch("/api/email-templates", {
         credentials: "include",
       });
       if (!res.ok) return [] as EmailTemplateItem[];
@@ -120,7 +121,7 @@ export const ContactWhatsAppDialog = ({
 
     setSubmitting(true);
     try {
-      await fetch("/api/email/whatsapp-log", {
+      const res = await neonQueuedFetch("/api/email/whatsapp-log", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -130,6 +131,14 @@ export const ContactWhatsAppDialog = ({
           message: message.trim(),
         }),
       });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new Error(
+          errBody.message || "No se pudo registrar la nota de WhatsApp.",
+        );
+      }
       await queryClient.invalidateQueries({ queryKey: ["contact_notes"] });
       await queryClient.invalidateQueries({ queryKey: ["audit-logs"] });
       notify("WhatsApp abierto y seguimiento registrado en las notas.", {
@@ -138,10 +147,15 @@ export const ContactWhatsAppDialog = ({
       setMessage("");
       setSelectedTemplateId("");
       onOpenChange(false);
-    } catch {
-      notify("WhatsApp se abrió, pero no se pudo registrar la nota.", {
-        type: "warning",
-      });
+    } catch (err) {
+      notify(
+        err instanceof Error
+          ? `WhatsApp se abrió, pero falló el registro: ${err.message}`
+          : "WhatsApp se abrió, pero no se pudo registrar la nota.",
+        {
+          type: "warning",
+        },
+      );
     } finally {
       setSubmitting(false);
     }

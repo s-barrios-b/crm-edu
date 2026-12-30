@@ -1,7 +1,10 @@
 import type { Pool } from "@neondatabase/serverless";
 import { recordAuditLog } from "../audit.js";
 import { jsonResponse, type SessionSale } from "../auth.js";
-import { assertContactWritableBySale } from "../periodGuard.js";
+import {
+  assertContactWritableBySale,
+  isEntityReadableBySale,
+} from "../periodGuard.js";
 import {
   deleteObjectFromR2,
   isR2Configured,
@@ -152,6 +155,16 @@ export async function handleChecklistRoute(
     const contactId = Number(url.searchParams.get("contactId"));
     if (!Number.isInteger(contactId) || contactId <= 0) {
       return jsonResponse({ message: "contactId inválido." }, 400);
+    }
+
+    const canRead = await isEntityReadableBySale(
+      db,
+      "contacts",
+      contactId,
+      currentSale,
+    );
+    if (!canRead) {
+      return jsonResponse({ message: "Contacto no encontrado." }, 404);
     }
 
     const summary = await loadChecklistSummary(db, contactId);

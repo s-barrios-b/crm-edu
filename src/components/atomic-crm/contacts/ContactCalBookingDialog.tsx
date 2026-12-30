@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { neonQueuedFetch } from "../providers/neon/requestQueue";
 
 function getDefaultDate(): string {
   const now = new Date();
@@ -75,16 +76,20 @@ export const ContactCalBookingDialog = ({
   }, [defaultName, defaultEmail]);
 
   const fetchSlots = useCallback(
-    async (dateStr: string) => {
+    async (dateStr: string, signal?: AbortSignal) => {
       if (!dateStr) return;
       setLoadingSlots(true);
       setSlotsError(null);
       setSelectedSlot("");
       try {
         const params = new URLSearchParams({ date: dateStr, timeZone });
-        const res = await fetch(`/api/cal/slots?${params.toString()}`, {
-          credentials: "include",
-        });
+        const res = await neonQueuedFetch(
+          `/api/cal/slots?${params.toString()}`,
+          {
+            credentials: "include",
+            signal,
+          },
+        );
         const json = (await res.json().catch(() => ({}))) as {
           slots?: string[];
           message?: string;
@@ -96,11 +101,13 @@ export const ContactCalBookingDialog = ({
           );
         }
         const list = Array.isArray(json.slots) ? json.slots : [];
+        if (signal?.aborted) return;
         setSlots(list);
         if (list.length > 0) {
           setSelectedSlot(list[0]);
         }
       } catch (error) {
+        if (signal?.aborted) return;
         setSlots([]);
         setSlotsError(
           error instanceof Error
@@ -108,16 +115,19 @@ export const ContactCalBookingDialog = ({
             : "Error consultando disponibilidad.",
         );
       } finally {
-        setLoadingSlots(false);
+        if (!signal?.aborted) {
+          setLoadingSlots(false);
+        }
       }
     },
     [timeZone],
   );
 
   useEffect(() => {
-    if (open) {
-      void fetchSlots(calDate);
-    }
+    if (!open) return;
+    const controller = new AbortController();
+    void fetchSlots(calDate, controller.signal);
+    return () => controller.abort();
   }, [open, calDate, fetchSlots]);
 
   const handleBookMeeting = async (e: React.FormEvent) => {
@@ -131,7 +141,7 @@ export const ContactCalBookingDialog = ({
 
     setCreatingBooking(true);
     try {
-      const res = await fetch("/api/cal/bookings", {
+      const res = await neonQueuedFetch("/api/cal/bookings", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

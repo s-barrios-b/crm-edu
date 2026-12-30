@@ -1,6 +1,7 @@
 import type { Pool } from "@neondatabase/serverless";
 import { jsonResponse, type SessionSale } from "./auth.js";
-import { triggerPusherEvent } from "./pusher.js";
+import { isEntityReadableBySale } from "./periodGuard.js";
+import { PUSHER_PRIVATE_CHANNEL, triggerPusherEvent } from "./pusher.js";
 
 export interface AuditLogInput {
   salesId: number | null;
@@ -20,6 +21,8 @@ const VALID_AUDIT_ENTITIES = new Set([
   "sales",
   "custom_fields",
   "email_templates",
+  "periods",
+  "saved_views",
 ]);
 
 export async function recordAuditLog(
@@ -51,14 +54,15 @@ export async function recordAuditLog(
       salesName = saleRows[0]?.name ?? null;
     }
 
-    await triggerPusherEvent("crm-edu", "crm-change", {
+    // Fire with bounded timeout so external Pusher latency cannot stall CRM writes
+    void triggerPusherEvent(PUSHER_PRIVATE_CHANNEL, "crm-change", {
       sales_id: input.salesId,
       sales_name: salesName,
       entity_type: input.entityType,
       entity_id: numericId,
       action: input.action,
       changes_json: input.changes ?? {},
-    });
+    }).catch(() => undefined);
   } catch (error) {
     // Non-blocking: audit failures must never break the main CRM operation
     console.warn("[Audit Log Error]", error);
@@ -70,7 +74,7 @@ export async function handleAuditRoute(
   url: URL,
   apiPath: string,
   db: Pool,
-  _currentSale: SessionSale,
+  currentSale: SessionSale,
 ): Promise<Response | null> {
   if (apiPath !== "/audit" || req.method !== "GET") {
     return null;
@@ -89,6 +93,16 @@ export async function handleAuditRoute(
       { message: "Parámetros entityType y entityId válidos son requeridos." },
       400,
     );
+  }
+
+  const allowed = await isEntityReadableBySale(
+    db,
+    entityType,
+    entityId,
+    currentSale,
+  );
+  if (!allowed) {
+    return jsonResponse({ message: "Record not found" }, 404);
   }
 
   const { rows } = await db.query(

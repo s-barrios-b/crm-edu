@@ -14,6 +14,7 @@ import { handleStorageRoute } from "./routes/storageRoutes.js";
 import { handleSyncRoute } from "./routes/syncRoutes.js";
 import { handleTemplatesRoute } from "./routes/templatesRoutes.js";
 import { handleUsersRoute } from "./routes/usersRoutes.js";
+import { isSameOriginRequest } from "./security.js";
 
 const MAX_IN_FLIGHT_REQUESTS = 20;
 let inFlightRequests = 0;
@@ -41,6 +42,18 @@ export async function handleApiRequest(req: Request): Promise<Response> {
     const apiPath = pathname.startsWith("/api")
       ? pathname.slice(4) || "/"
       : pathname;
+
+    // CSRF protection for state-changing browser requests (skip public lead capture and cron)
+    if (
+      !apiPath.startsWith("/public/") &&
+      !apiPath.startsWith("/cron/") &&
+      !isSameOriginRequest(req)
+    ) {
+      return jsonResponse(
+        { message: "Solicitud rechazada por validación de origen (CSRF)." },
+        403,
+      );
+    }
 
     // 1. Public initialization state
     if (apiPath === "/init-state" && req.method === "GET") {
@@ -124,9 +137,10 @@ export async function handleApiRequest(req: Request): Promise<Response> {
         },
       );
     }
-    const message =
-      error instanceof Error ? error.message : "Internal server error";
-    return jsonResponse({ message }, 500);
+    return jsonResponse(
+      { message: "Error interno del servidor. Intenta nuevamente." },
+      500,
+    );
   } finally {
     inFlightRequests = Math.max(0, inFlightRequests - 1);
   }

@@ -1,13 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans:
-    "Red Hat Display", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Red Hat Display", ui-sans-serif, system-ui, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -156,6 +154,7 @@
 a,
 button {
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 input {
@@ -171,6 +170,30 @@ input {
   textarea,
   select {
     font-size: 16px !important;
+  }
+}
+
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  .smooth-scrollbar {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -265,8 +288,7 @@ input[type="time"] {
 }
 
 body {
-  font-family:
-    "Red Hat Display", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Red Hat Display", ui-sans-serif, system-ui, sans-serif;
 }
 
 .bg-cuc-gradient {

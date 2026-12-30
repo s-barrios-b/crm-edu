@@ -3,9 +3,13 @@ import { recordAuditLog } from "../audit.js";
 import { jsonResponse, type SessionSale } from "../auth.js";
 import {
   assertContactWritableBySale,
+  assertDealWritableBySale,
+  assertPeriodWritableBySale,
   assertResourceWriteAllowed,
   buildPeriodVisibilityCondition,
+  isEntityReadableBySale,
 } from "../periodGuard.js";
+import { parseJsonBody } from "../security.js";
 import { normalizeDeletableEntityType } from "./deletionRequestsRoutes.js";
 import {
   buildInsertQuery,
@@ -259,16 +263,192 @@ export async function handleRpcRoute(
   currentSale?: SessionSale,
 ): Promise<Response | null> {
   if (apiPath === "/rpc/global-search" && req.method === "POST") {
-    const body = (await req.json()) as {
-      query?: string;
-      resources?: string[] | null;
-      max_results?: number;
-    };
-    const { rows } = await db.query(
-      `SELECT * FROM public.global_search($1, $2, $3)`,
-      [body.query ?? "", body.resources ?? null, body.max_results ?? 50],
-    );
-    return jsonResponse({ data: rows });
+    const body =
+      (await parseJsonBody<{
+        query?: string;
+        resources?: string[] | null;
+        max_results?: number;
+      }>(req)) ?? {};
+    const { rows } = await db.query<{
+      resource?: string;
+      entity_type?: string;
+      id?: number | string;
+    }>(`SELECT * FROM public.global_search($1, $2, $3)`, [
+      body.query ?? "",
+      body.resources ?? null,
+      body.max_results ?? 50,
+    ]);
+    if (!currentSale || currentSale.administrator) {
+      return jsonResponse({ data: rows });
+    }
+    const filtered = (
+      await Promise.all(
+        rows.map(async (row) => {
+          const entity = String(row.resource ?? row.entity_type ?? "");
+          const id = row.id;
+          if (!entity || id == null) return { row, allowed: true };
+          const allowed = await isEntityReadableBySale(
+            db,
+            entity,
+            id,
+            currentSale,
+          );
+          return { row, allowed };
+        }),
+      )
+    )
+      .filter((item) => item.allowed)
+      .map((item) => item.row);
+    return jsonResponse({ data: filtered });
+  }
+
+  if (apiPath === "/rpc/reorder-deals" && req.method === "POST") {
+    const body = await parseJsonBody<{
+      dealId?: number | string;
+      destinationStage?: string;
+      destinationIndex?: number;
+    }>(req);
+    const dealId = Number(body?.dealId);
+    const destinationStage = body?.destinationStage?.trim() || "";
+    const destinationIndexRaw = Number(body?.destinationIndex ?? 0);
+
+    if (!Number.isInteger(dealId) || dealId <= 0 || !destinationStage) {
+      return jsonResponse(
+        { message: "dealId y destinationStage válidos son obligatorios." },
+        400,
+      );
+    }
+
+    if (currentSale) {
+      const blocked = await assertDealWritableBySale(db, dealId, currentSale);
+      if (blocked) return blocked;
+    }
+
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows: dealRows } = await client.query<{
+        id: number;
+        name: string;
+        stage: string;
+        contact_ids: number[] | null;
+        period: string | null;
+      }>(
+        `SELECT id, name, stage, contact_ids, period
+         FROM public.deals
+         WHERE id = $1
+         FOR UPDATE`,
+        [dealId],
+      );
+      const movingDeal = dealRows[0];
+      if (!movingDeal) {
+        await client.query("ROLLBACK");
+        return jsonResponse({ message: "Proceso no encontrado." }, 404);
+      }
+
+      if (currentSale && movingDeal.period) {
+        const periodBlocked = await assertPeriodWritableBySale(
+          db,
+          movingDeal.period,
+          currentSale,
+        );
+        if (periodBlocked) {
+          await client.query("ROLLBACK");
+          return periodBlocked;
+        }
+      }
+
+      const sourceStage = movingDeal.stage;
+      const targetIndex = Math.max(0, Math.floor(destinationIndexRaw));
+
+      if (sourceStage === destinationStage) {
+        const { rows: colRows } = await client.query<{ id: number }>(
+          `SELECT id FROM public.deals
+           WHERE stage = $1 AND archived_at IS NULL
+           ORDER BY "index" ASC NULLS LAST, id ASC
+           FOR UPDATE`,
+          [sourceStage],
+        );
+        const orderedIds = colRows
+          .map((r) => Number(r.id))
+          .filter((id) => id !== dealId);
+        orderedIds.splice(Math.min(targetIndex, orderedIds.length), 0, dealId);
+        await client.query(
+          `UPDATE public.deals AS d
+           SET "index" = u.new_idx::smallint, updated_at = now()
+           FROM unnest($1::bigint[]) WITH ORDINALITY AS u(id, new_idx)
+           WHERE d.id = u.id`,
+          [orderedIds],
+        );
+      } else {
+        const [{ rows: srcRows }, { rows: dstRows }] = await Promise.all([
+          client.query<{ id: number }>(
+            `SELECT id FROM public.deals
+             WHERE stage = $1 AND archived_at IS NULL AND id <> $2
+             ORDER BY "index" ASC NULLS LAST, id ASC
+             FOR UPDATE`,
+            [sourceStage, dealId],
+          ),
+          client.query<{ id: number }>(
+            `SELECT id FROM public.deals
+             WHERE stage = $1 AND archived_at IS NULL AND id <> $2
+             ORDER BY "index" ASC NULLS LAST, id ASC
+             FOR UPDATE`,
+            [destinationStage, dealId],
+          ),
+        ]);
+
+        const srcIds = srcRows.map((r) => Number(r.id));
+        const dstIds = dstRows.map((r) => Number(r.id));
+        dstIds.splice(Math.min(targetIndex, dstIds.length), 0, dealId);
+
+        if (srcIds.length > 0) {
+          await client.query(
+            `UPDATE public.deals AS d
+             SET "index" = (u.new_idx - 1)::smallint, updated_at = now()
+             FROM unnest($1::bigint[]) WITH ORDINALITY AS u(id, new_idx)
+             WHERE d.id = u.id`,
+            [srcIds],
+          );
+        }
+
+        await client.query(
+          `UPDATE public.deals
+           SET stage = $1, updated_at = now()
+           WHERE id = $2`,
+          [destinationStage, dealId],
+        );
+
+        await client.query(
+          `UPDATE public.deals AS d
+           SET "index" = (u.new_idx - 1)::smallint, updated_at = now()
+           FROM unnest($1::bigint[]) WITH ORDINALITY AS u(id, new_idx)
+           WHERE d.id = u.id`,
+          [dstIds],
+        );
+      }
+
+      await client.query("COMMIT");
+
+      if (sourceStage !== destinationStage && currentSale) {
+        await recordDealStageMilestone(db, {
+          salesId: currentSale.id,
+          dealId: movingDeal.id,
+          dealName: String(movingDeal.name || "Proceso"),
+          contactIds: movingDeal.contact_ids,
+          fromStage: sourceStage,
+          toStage: destinationStage,
+          kind: "stage_change",
+        });
+      }
+
+      return jsonResponse({ ok: true, id: dealId, stage: destinationStage });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   if (apiPath === "/rpc/merge-contacts" && req.method === "POST") {
@@ -413,7 +593,8 @@ export async function handleDataRoute(
 
   // POST /api/data/:resource/many (getMany)
   if (actionOrId === "many" && req.method === "POST") {
-    const body = (await req.json()) as { ids?: (string | number)[] };
+    const body =
+      (await parseJsonBody<{ ids?: (string | number)[] }>(req)) ?? {};
     const ids = (body.ids ?? []).slice(0, MAX_BATCH_IDS);
     if (ids.length === 0) {
       return jsonResponse({ data: [] });
@@ -421,7 +602,15 @@ export async function handleDataRoute(
     const cols = selectColumnsSql(resource);
     const params: unknown[] = [ids];
     const exclusionSql = buildPendingDeletionExclusion(resource, params);
-    const whereSql = appendWhereCondition(`WHERE "id" = ANY($1)`, exclusionSql);
+    const periodVisibilitySql = buildPeriodVisibilityCondition(
+      resource,
+      currentSale,
+      params,
+    );
+    const whereSql = appendWhereCondition(
+      appendWhereCondition(`WHERE "id" = ANY($1)`, exclusionSql),
+      periodVisibilitySql,
+    );
     const { rows } = await db.query(
       `SELECT ${cols} FROM public."${resource}" ${whereSql}`,
       params,
@@ -434,7 +623,15 @@ export async function handleDataRoute(
     const cols = selectColumnsSql(resource);
     const params: unknown[] = [actionOrId];
     const exclusionSql = buildPendingDeletionExclusion(resource, params);
-    const whereSql = appendWhereCondition(`WHERE "id" = $1`, exclusionSql);
+    const periodVisibilitySql = buildPeriodVisibilityCondition(
+      resource,
+      currentSale,
+      params,
+    );
+    const whereSql = appendWhereCondition(
+      appendWhereCondition(`WHERE "id" = $1`, exclusionSql),
+      periodVisibilitySql,
+    );
     const { rows } = await db.query(
       `SELECT ${cols} FROM public."${resource}" ${whereSql} LIMIT 1`,
       params,
@@ -673,6 +870,16 @@ export async function handleDataRoute(
       body.data ?? {},
     );
     const { rows } = await db.query<{ id: string | number }>(text, values);
+    const fields = Object.keys(body.data ?? {});
+    for (const r of rows) {
+      await recordAuditLog(db, {
+        salesId: currentSale.id,
+        entityType: resource,
+        entityId: r.id,
+        action: "update",
+        changes: { fields, bulk: true },
+      });
+    }
     return jsonResponse({ data: rows.map((r) => r.id) });
   }
 

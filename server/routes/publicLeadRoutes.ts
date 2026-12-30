@@ -1,12 +1,31 @@
 import type { Pool } from "@neondatabase/serverless";
+import { z } from "zod";
 import { recordAuditLog } from "../audit.js";
 import { jsonResponse } from "../auth.js";
 import { isEmailConfigured, sendEmail } from "../mailer.js";
+import {
+  checkDistributedRateLimit,
+  getClientIp,
+  parseJsonBody,
+  resetInMemoryRateLimitsForTests,
+} from "../security.js";
 import { findDuplicateContact } from "./dataRoutes.js";
 
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_WINDOW_SECONDS = 15 * 60;
 const RATE_LIMIT_MAX_REQUESTS = 10;
-const rateLimitBuckets = new Map<string, number[]>();
+
+const publicLeadSchema = z.object({
+  first_name: z.string().trim().min(1).max(120),
+  last_name: z.string().trim().min(1).max(120),
+  email: z.string().trim().toLowerCase().email().max(254),
+  phone: z.string().trim().max(40).optional().default(""),
+  nivel_posgrado: z.string().trim().max(100).optional().default(""),
+  programa_posgrado: z.string().trim().max(200).optional().default(""),
+  modalidad: z.string().trim().max(80).optional().default(""),
+  cohorte: z.string().trim().max(40).optional().default(""),
+  notes: z.string().trim().max(2000).optional().default(""),
+  website: z.string().optional().default(""),
+});
 
 const DEFAULT_NIVELES = [
   "Pregrado",
@@ -22,27 +41,7 @@ const DEFAULT_MODALIDADES = ["Presencial", "Virtual", "Híbrida"];
 const DEFAULT_COHORTES = ["2026-2", "2027-1"];
 
 export function resetPublicLeadRateLimitForTests(): void {
-  rateLimitBuckets.clear();
-}
-
-function getClientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0]?.trim() || "unknown";
-  }
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
-}
-
-function isRateLimited(ip: string, nowMs = Date.now()): boolean {
-  const cutoff = nowMs - RATE_LIMIT_WINDOW_MS;
-  const recent = (rateLimitBuckets.get(ip) ?? []).filter((ts) => ts > cutoff);
-  if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.set(ip, recent);
-    return true;
-  }
-  recent.push(nowMs);
-  rateLimitBuckets.set(ip, recent);
-  return false;
+  resetInMemoryRateLimitsForTests();
 }
 
 function normalizeDealCategory(nivel: string): string {
@@ -196,56 +195,76 @@ export async function handlePublicLeadRoute(
   // POST /api/public/leads — Public Web-to-Lead capture with deduplication + round-robin
   if (apiPath === "/public/leads" && req.method === "POST") {
     const ip = getClientIp(req);
-    if (isRateLimited(ip)) {
+    const rateCheck = await checkDistributedRateLimit(
+      db,
+      `public_lead_ip:${ip}`,
+      RATE_LIMIT_MAX_REQUESTS,
+      RATE_LIMIT_WINDOW_SECONDS,
+    );
+    if (!rateCheck.allowed) {
       return jsonResponse(
         {
           message:
             "Has enviado demasiadas solicitudes recientemente. Intenta de nuevo en unos minutos.",
         },
         429,
+        { "Retry-After": String(rateCheck.retryAfterSeconds) },
       );
     }
 
-    const body = (await req.json().catch(() => ({}))) as {
-      first_name?: string;
-      last_name?: string;
-      email?: string;
-      phone?: string;
-      nivel_posgrado?: string;
-      programa_posgrado?: string;
-      modalidad?: string;
-      cohorte?: string;
-      notes?: string;
-      website?: string; // honeypot
-    };
+    const rawBody = (await parseJsonBody<Record<string, unknown>>(req)) ?? {};
 
     // Silent drop for spam bots filling the hidden honeypot field
-    if (body.website && body.website.trim().length > 0) {
+    if (
+      typeof rawBody.website === "string" &&
+      rawBody.website.trim().length > 0
+    ) {
       return jsonResponse({ ok: true, ignored: true }, 200);
     }
 
-    const firstName = body.first_name?.trim() || "";
-    const lastName = body.last_name?.trim() || "";
-    const email = body.email?.trim().toLowerCase() || "";
-    const phone = body.phone?.trim() || "";
-    const nivelPosgrado = body.nivel_posgrado?.trim() || "";
-    const programaPosgrado = body.programa_posgrado?.trim() || "";
-    const modalidad = body.modalidad?.trim() || "";
-    const cohorte = body.cohorte?.trim() || "";
-    const notes = body.notes?.trim() || "";
-
-    if (!firstName || !lastName || !email) {
+    const parsed = publicLeadSchema.safeParse(rawBody);
+    if (!parsed.success) {
       return jsonResponse(
-        { message: "Nombre, apellido y correo electrónico son obligatorios." },
+        {
+          message:
+            "Revisa los campos obligatorios: nombre, apellido y correo electrónico válido.",
+        },
         400,
       );
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return jsonResponse(
-        { message: "Ingresa un correo electrónico válido." },
-        400,
+    const {
+      first_name: firstName,
+      last_name: lastName,
+      email,
+      phone,
+      nivel_posgrado: nivelPosgrado,
+      programa_posgrado: programaPosgrado,
+      modalidad,
+      cohorte: rawCohorte,
+      notes,
+    } = parsed.data;
+
+    // Validate cohorte against open periods when available
+    let cohorte = rawCohorte;
+    try {
+      const { rows: openPeriods } = await db.query<{
+        code: string;
+        is_default: boolean;
+      }>(
+        `SELECT code, is_default
+         FROM public.periods
+         WHERE status = 'open'
+         ORDER BY is_default DESC, code DESC`,
       );
+      if (openPeriods.length > 0) {
+        if (!openPeriods.some((p) => p.code === cohorte)) {
+          cohorte =
+            openPeriods.find((p) => p.is_default)?.code ?? openPeriods[0].code;
+        }
+      }
+    } catch {
+      // Ignore if periods table is unavailable
     }
 
     const emailJsonb = [{ email, type: "Other" }];
@@ -333,52 +352,68 @@ export async function handlePublicLeadRoute(
       assignedSalesId = rrSale?.id ?? null;
       assignedSalesEmail = rrSale?.email;
 
-      const { rows: insertedContacts } = await db.query<{ id: number }>(
-        `INSERT INTO public.contacts
-           (first_name, last_name, email_jsonb, phone_jsonb, status, first_seen, last_seen, sales_id, custom_values)
-         VALUES ($1, $2, $3::jsonb, $4::jsonb, 'warm', now(), now(), $5, $6::jsonb)
-         RETURNING id`,
-        [
-          firstName,
-          lastName,
-          JSON.stringify(emailJsonb),
-          JSON.stringify(phoneJsonb),
-          assignedSalesId,
-          JSON.stringify(customValues),
-        ],
-      );
-      contactId = Number(insertedContacts[0].id);
+      const useTx = typeof db.connect === "function";
+      const client = useTx ? await db.connect() : null;
+      const exec = client ?? db;
 
-      const dealName = `${programaPosgrado || "Posgrado CUC"} — ${firstName} ${lastName}`;
-      const dealCategory = normalizeDealCategory(
-        programaPosgrado || nivelPosgrado,
-      );
-      const dealCustom = {
-        ...(programaPosgrado ? { programa_negocio: programaPosgrado } : {}),
-        ...(cohorte ? { cohorte_negocio: cohorte } : {}),
-      };
+      try {
+        if (client) await client.query("BEGIN");
 
-      const { rows: insertedDeals } = await db.query<{ id: number }>(
-        `INSERT INTO public.deals
-           (name, contact_ids, categories, stage, description, sales_id, custom_values)
-         VALUES ($1, $2::bigint[], $3::text[], 'interesado', $4, $5, $6::jsonb)
-         RETURNING id`,
-        [
-          dealName,
-          [contactId],
-          [dealCategory],
-          noteLines.join("\n"),
-          assignedSalesId,
-          JSON.stringify(dealCustom),
-        ],
-      );
-      dealId = insertedDeals[0]?.id ? Number(insertedDeals[0].id) : null;
+        const { rows: insertedContacts } = await exec.query<{ id: number }>(
+          `INSERT INTO public.contacts
+             (first_name, last_name, email_jsonb, phone_jsonb, status, first_seen, last_seen, sales_id, custom_values)
+           VALUES ($1, $2, $3::jsonb, $4::jsonb, 'warm', now(), now(), $5, $6::jsonb)
+           RETURNING id`,
+          [
+            firstName,
+            lastName,
+            JSON.stringify(emailJsonb),
+            JSON.stringify(phoneJsonb),
+            assignedSalesId,
+            JSON.stringify(customValues),
+          ],
+        );
+        contactId = Number(insertedContacts[0].id);
 
-      await db.query(
-        `INSERT INTO public.contact_notes (contact_id, text, date, sales_id, status)
-         VALUES ($1, $2, now(), $3, 'warm')`,
-        [contactId, noteLines.join("\n"), assignedSalesId],
-      );
+        const dealName = `${programaPosgrado || "Posgrado CUC"} — ${firstName} ${lastName}`;
+        const dealCategory = normalizeDealCategory(
+          programaPosgrado || nivelPosgrado,
+        );
+        const dealCustom = {
+          ...(programaPosgrado ? { programa_negocio: programaPosgrado } : {}),
+          ...(cohorte ? { cohorte_negocio: cohorte } : {}),
+        };
+
+        const { rows: insertedDeals } = await exec.query<{ id: number }>(
+          `INSERT INTO public.deals
+             (name, contact_ids, categories, stage, description, sales_id, period, custom_values)
+           VALUES ($1, $2::bigint[], $3::text[], 'interesado', $4, $5, $6, $7::jsonb)
+           RETURNING id`,
+          [
+            dealName,
+            [contactId],
+            [dealCategory],
+            noteLines.join("\n"),
+            assignedSalesId,
+            cohorte || null,
+            JSON.stringify(dealCustom),
+          ],
+        );
+        dealId = insertedDeals[0]?.id ? Number(insertedDeals[0].id) : null;
+
+        await exec.query(
+          `INSERT INTO public.contact_notes (contact_id, text, date, sales_id, status)
+           VALUES ($1, $2, now(), $3, 'warm')`,
+          [contactId, noteLines.join("\n"), assignedSalesId],
+        );
+
+        if (client) await client.query("COMMIT");
+      } catch (err) {
+        if (client) await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      } finally {
+        client?.release();
+      }
 
       await recordAuditLog(db, {
         salesId: assignedSalesId,

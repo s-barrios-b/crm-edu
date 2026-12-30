@@ -8,13 +8,14 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import { CanAccess, useNotify } from "ra-core";
+import { CanAccess, Navigate, useNotify } from "ra-core";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { neonQueuedFetch } from "../providers/neon/requestQueue";
 import type { PeriodItem } from "../root/PeriodContext";
 
 interface SaleRow {
@@ -36,10 +37,17 @@ export const PeriodsPage = () => {
   const [allowViewWhenClosed, setAllowViewWhenClosed] = useState(false);
   const [allowedSalesIds, setAllowedSalesIds] = useState<number[]>([]);
 
-  const { data: periods = [], isPending } = useQuery({
+  const {
+    data: periods = [],
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["periods"],
     queryFn: async () => {
-      const res = await fetch("/api/periods", { credentials: "include" });
+      const res = await neonQueuedFetch("/api/periods", {
+        credentials: "include",
+      });
       if (!res.ok) throw new Error("Error al cargar periodos");
       const body = (await res.json()) as { data?: PeriodItem[] };
       return body.data ?? [];
@@ -49,7 +57,7 @@ export const PeriodsPage = () => {
   const { data: salesList = [] } = useQuery({
     queryKey: ["sales-for-periods"],
     queryFn: async () => {
-      const res = await fetch("/api/data/sales/list", {
+      const res = await neonQueuedFetch("/api/data/sales/list", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -67,7 +75,7 @@ export const PeriodsPage = () => {
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/periods", {
+      const res = await neonQueuedFetch("/api/periods", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -105,7 +113,7 @@ export const PeriodsPage = () => {
       id: number;
       patch: Record<string, unknown>;
     }) => {
-      const res = await fetch(`/api/periods/${payload.id}`, {
+      const res = await neonQueuedFetch(`/api/periods/${payload.id}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -129,7 +137,7 @@ export const PeriodsPage = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      const res = await fetch(`/api/periods/${id}`, {
+      const res = await neonQueuedFetch(`/api/periods/${id}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -156,7 +164,11 @@ export const PeriodsPage = () => {
   };
 
   return (
-    <CanAccess resource="configuration" action="edit">
+    <CanAccess
+      resource="configuration"
+      action="edit"
+      accessDenied={<Navigate to="/access-denied" />}
+    >
       <div className="max-w-4xl mx-auto mt-6 space-y-6 pb-10">
         <div className="flex items-center gap-2.5">
           <Calendar className="h-6 w-6 text-primary" />
@@ -185,8 +197,9 @@ export const PeriodsPage = () => {
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label>Código (ej. 2027-1)</Label>
+                  <Label htmlFor="period_code">Código (ej. 2027-1)</Label>
                   <Input
+                    id="period_code"
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
                     placeholder="2027-1"
@@ -194,8 +207,9 @@ export const PeriodsPage = () => {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Nombre visible</Label>
+                  <Label htmlFor="period_name">Nombre visible</Label>
                   <Input
+                    id="period_name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Periodo 2027-1"
@@ -273,6 +287,18 @@ export const PeriodsPage = () => {
           <CardContent>
             {isPending ? (
               <Loader2 className="h-5 w-5 animate-spin" />
+            ) : isError ? (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+                <span>No se pudieron cargar los periodos.</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void refetch()}
+                >
+                  Reintentar
+                </Button>
+              </div>
             ) : (
               <div className="divide-y">
                 {periods.map((p) => (
@@ -392,7 +418,16 @@ export const PeriodsPage = () => {
                             ? "No se puede eliminar un periodo con procesos"
                             : "Eliminar periodo"
                         }
-                        onClick={() => deleteMutation.mutate(p.id)}
+                        aria-label={`Eliminar periodo ${p.code}`}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `¿Eliminar el periodo "${p.code}"? Esta acción no se puede deshacer.`,
+                            )
+                          ) {
+                            deleteMutation.mutate(p.id);
+                          }
+                        }}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>

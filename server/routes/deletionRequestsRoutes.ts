@@ -39,7 +39,8 @@ async function cleanupNoteAttachmentsAfterApprove(
       const { rows: refs } = await db.query<{ ref_count: number }>(
         `SELECT (
            (SELECT count(*) FROM public.contact_notes cn, unnest(cn.attachments) a WHERE a->>'path' = $1) +
-           (SELECT count(*) FROM public.deal_notes dn, unnest(dn.attachments) a WHERE a->>'path' = $1)
+           (SELECT count(*) FROM public.deal_notes dn, unnest(dn.attachments) a WHERE a->>'path' = $1) +
+           (SELECT count(*) FROM public.applicant_checklist ac WHERE ac.attachment_key = $1)
          )::int AS ref_count`,
         [key],
       );
@@ -209,27 +210,51 @@ export async function handleDeletionRequestsRoute(
     }
 
     if (decision === "approve") {
-      const { rows: deletedRows } = await db.query(
-        `DELETE FROM public."${entityType}" WHERE "id" = $1 RETURNING *`,
-        [deletionReq.entity_id],
-      );
-      if (
-        deletedRows[0] &&
-        (entityType === "contact_notes" || entityType === "deal_notes")
-      ) {
-        await cleanupNoteAttachmentsAfterApprove(
-          db,
-          deletedRows[0].attachments,
+      const useTx = typeof db.connect === "function";
+      const client = useTx ? await db.connect() : null;
+      const exec = client ?? db;
+      let deletedAttachments: unknown = null;
+      let updatedRow: unknown = null;
+      try {
+        if (client) await client.query("BEGIN");
+        const { rows: updated } = await exec.query(
+          `UPDATE public.deletion_requests
+           SET status = 'approved', reviewed_by = $1, reviewed_at = now()
+           WHERE id = $2 AND status = 'pending'
+           RETURNING *`,
+          [currentSale.id, requestId],
         );
+        if (!updated[0]) {
+          if (client) await client.query("ROLLBACK");
+          return jsonResponse(
+            { message: "Esta solicitud ya fue resuelta anteriormente." },
+            409,
+          );
+        }
+        updatedRow = updated[0];
+
+        const { rows: deletedRows } = await exec.query(
+          `DELETE FROM public."${entityType}" WHERE "id" = $1 RETURNING *`,
+          [deletionReq.entity_id],
+        );
+        if (
+          deletedRows[0] &&
+          (entityType === "contact_notes" || entityType === "deal_notes")
+        ) {
+          deletedAttachments = deletedRows[0].attachments;
+        }
+
+        if (client) await client.query("COMMIT");
+      } catch (err) {
+        if (client) await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      } finally {
+        client?.release();
       }
 
-      const { rows: updated } = await db.query(
-        `UPDATE public.deletion_requests
-         SET status = 'approved', reviewed_by = $1, reviewed_at = now()
-         WHERE id = $2
-         RETURNING *`,
-        [currentSale.id, requestId],
-      );
+      if (deletedAttachments) {
+        await cleanupNoteAttachmentsAfterApprove(db, deletedAttachments);
+      }
 
       await recordAuditLog(db, {
         salesId: currentSale.id,
@@ -242,7 +267,7 @@ export async function handleDeletionRequestsRoute(
         },
       });
 
-      return jsonResponse({ data: updated[0] });
+      return jsonResponse({ data: updatedRow });
     }
 
     // Reject & restore visibility

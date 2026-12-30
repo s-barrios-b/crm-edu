@@ -6,6 +6,7 @@ import { memo, useMemo } from "react";
 
 import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 import type { Deal } from "../types";
 
 const LOST_STAGES = new Set(["perdido", "lost"]);
@@ -17,6 +18,7 @@ const sixMonthsAgo = new Date(
 export const DealsChart = memo(() => {
   const translate = useTranslate();
   const { dealStages, dealPipelineStatuses } = useConfigurationContext();
+  const { selectedPeriod } = usePeriodContext();
   const wonStageValue = dealPipelineStatuses[0] ?? "matriculado";
   const wonLabel =
     findDealLabel(dealStages, wonStageValue) ??
@@ -33,15 +35,23 @@ export const DealsChart = memo(() => {
     stage === "won";
   const isLostStage = (stage: string) => LOST_STAGES.has(stage);
 
+  const dealFilter = useMemo(
+    () => ({
+      "created_at@gte": sixMonthsAgo,
+      ...(selectedPeriod && selectedPeriod !== "all"
+        ? { period: selectedPeriod }
+        : {}),
+    }),
+    [selectedPeriod],
+  );
+
   const { data, isPending } = useGetList<Deal>("deals", {
     pagination: { perPage: 200, page: 1 },
     sort: {
       field: "created_at",
       order: "ASC",
     },
-    filter: {
-      "created_at@gte": sixMonthsAgo,
-    },
+    filter: dealFilter,
   });
 
   const months = useMemo(() => {

@@ -2,8 +2,10 @@
 import { RotateCcw, Save } from "lucide-react";
 import type { RaRecord } from "ra-core";
 import {
+  CanAccess,
   EditBase,
   Form,
+  Navigate,
   useGetList,
   useInput,
   useNotify,
@@ -136,26 +138,32 @@ export const SettingsPage = () => {
   const notify = useNotify();
 
   return (
-    <EditBase
+    <CanAccess
       resource="configuration"
-      id={1}
-      mutationMode="pessimistic"
-      redirect={false}
-      transform={transformFormValues}
-      mutationOptions={{
-        onSuccess: (data: any) => {
-          updateConfiguration(data.config);
-          notify("crm.settings.saved");
-        },
-        onError: () => {
-          notify("crm.settings.save_error", {
-            type: "error",
-          });
-        },
-      }}
+      action="edit"
+      accessDenied={<Navigate to="/access-denied" />}
     >
-      <SettingsForm />
-    </EditBase>
+      <EditBase
+        resource="configuration"
+        id={1}
+        mutationMode="pessimistic"
+        redirect={false}
+        transform={transformFormValues}
+        mutationOptions={{
+          onSuccess: (data: any) => {
+            updateConfiguration(data.config);
+            notify("crm.settings.saved");
+          },
+          onError: () => {
+            notify("crm.settings.save_error", {
+              type: "error",
+            });
+          },
+        }}
+      >
+        <SettingsForm />
+      </EditBase>
+    </CanAccess>
   );
 };
 

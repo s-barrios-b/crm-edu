@@ -1,6 +1,7 @@
 import { useGetList } from "ra-core";
 
 import { config } from "../root/config";
+import { usePeriodContext } from "../root/PeriodContext";
 import type { Contact } from "../types";
 import { DashboardActivityLog } from "./DashboardActivityLog";
 import { DashboardStepper } from "./DashboardStepper";
@@ -11,6 +12,7 @@ import { TasksList } from "./TasksList";
 import { Welcome } from "./Welcome";
 
 export const Dashboard = () => {
+  const { selectedPeriod } = usePeriodContext();
   const { total: totalContact, isPending: isPendingContact } =
     useGetList<Contact>("contacts", {
       pagination: { page: 1, perPage: 1 },
@@ -20,6 +22,10 @@ export const Dashboard = () => {
     "deals",
     {
       pagination: { page: 1, perPage: 1 },
+      filter:
+        selectedPeriod && selectedPeriod !== "all"
+          ? { period: selectedPeriod }
+          : {},
     },
   );
 

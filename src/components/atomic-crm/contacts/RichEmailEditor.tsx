@@ -48,6 +48,7 @@ export const RichEmailEditor = ({
 }: RichEmailEditorProps) => {
   const editorRef = useRef<HTMLDivElement | null>(null);
   const lastHtmlRef = useRef<string>("");
+  const prevHtmlModeRef = useRef<boolean>(false);
   const [showTableBuilder, setShowTableBuilder] = useState(false);
   const [tableRows, setTableRows] = useState(3);
   const [tableCols, setTableCols] = useState(3);
@@ -55,12 +56,14 @@ export const RichEmailEditor = ({
   const [htmlMode, setHtmlMode] = useState(false);
 
   useEffect(() => {
-    if (htmlMode) return;
-    if (!editorRef.current) return;
-    if (value !== lastHtmlRef.current) {
+    const returningFromHtmlMode = prevHtmlModeRef.current && !htmlMode;
+    prevHtmlModeRef.current = htmlMode;
+
+    if (htmlMode || !editorRef.current) return;
+    if (returningFromHtmlMode || value !== lastHtmlRef.current) {
       const sanitized = sanitizeEmailHtml(value || "");
       editorRef.current.innerHTML = sanitized;
-      lastHtmlRef.current = sanitized;
+      lastHtmlRef.current = value || "";
     }
   }, [value, htmlMode]);
 
@@ -248,6 +251,7 @@ export const RichEmailEditor = ({
               size="sm"
               className="h-7 w-7 p-0"
               title="Negrita"
+              aria-label="Negrita"
               onClick={() => applyFormat("bold")}
             >
               <Bold className="h-3.5 w-3.5" />
@@ -258,6 +262,7 @@ export const RichEmailEditor = ({
               size="sm"
               className="h-7 w-7 p-0"
               title="Cursiva"
+              aria-label="Cursiva"
               onClick={() => applyFormat("italic")}
             >
               <Italic className="h-3.5 w-3.5" />
@@ -268,6 +273,7 @@ export const RichEmailEditor = ({
               size="sm"
               className="h-7 w-7 p-0"
               title="Subrayado"
+              aria-label="Subrayado"
               onClick={() => applyFormat("underline")}
             >
               <Underline className="h-3.5 w-3.5" />
@@ -278,6 +284,7 @@ export const RichEmailEditor = ({
               size="sm"
               className="h-7 w-7 p-0"
               title="Lista con viñetas"
+              aria-label="Lista con viñetas"
               onClick={() => applyFormat("insertUnorderedList")}
             >
               <List className="h-3.5 w-3.5" />
@@ -288,6 +295,7 @@ export const RichEmailEditor = ({
               size="sm"
               className="h-7 w-7 p-0"
               title="Lista numerada"
+              aria-label="Lista numerada"
               onClick={() => applyFormat("insertOrderedList")}
             >
               <ListOrdered className="h-3.5 w-3.5" />
@@ -298,6 +306,7 @@ export const RichEmailEditor = ({
               size="sm"
               className="h-7 w-7 p-0"
               title="Insertar enlace"
+              aria-label="Insertar enlace"
               onClick={handleInsertLink}
             >
               <LinkIcon className="h-3.5 w-3.5" />
@@ -468,6 +477,7 @@ export const RichEmailEditor = ({
           contentEditable
           suppressContentEditableWarning
           data-placeholder={placeholder}
+          aria-label={placeholder || "Editor de correo"}
           onInput={emitChange}
           className={`${minHeightClass} overflow-y-auto px-3 py-2 text-sm focus:outline-none [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:underline [&_a]:text-primary [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted/50 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1.5`}
         />

@@ -81,38 +81,49 @@ export async function handlePeriodsRoute(
       );
     }
 
-    if (body.is_default) {
-      await db.query(`UPDATE public.periods SET is_default = false`);
-    }
-
     const allowedIds = Array.isArray(body.allowed_sales_ids)
       ? body.allowed_sales_ids.map(Number).filter((n) => Number.isInteger(n))
       : [];
 
-    const { rows } = await db.query<PeriodRow>(
-      `INSERT INTO public.periods
-         (code, name, status, is_default, allow_gestor_view_when_closed, allowed_sales_ids, created_by)
-       VALUES ($1, $2, 'open', $3, $4, $5::bigint[], $6)
-       RETURNING *`,
-      [
-        code,
-        name,
-        Boolean(body.is_default),
-        Boolean(body.allow_gestor_view_when_closed),
-        allowedIds,
-        currentSale.id,
-      ],
-    );
+    const client = await db.connect();
+    let created: PeriodRow;
+    try {
+      await client.query("BEGIN");
+      if (body.is_default) {
+        await client.query(`UPDATE public.periods SET is_default = false`);
+      }
+      const { rows } = await client.query<PeriodRow>(
+        `INSERT INTO public.periods
+           (code, name, status, is_default, allow_gestor_view_when_closed, allowed_sales_ids, created_by)
+         VALUES ($1, $2, 'open', $3, $4, $5::bigint[], $6)
+         RETURNING *`,
+        [
+          code,
+          name,
+          Boolean(body.is_default),
+          Boolean(body.allow_gestor_view_when_closed),
+          allowedIds,
+          currentSale.id,
+        ],
+      );
+      created = rows[0];
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
 
     await recordAuditLog(db, {
       salesId: currentSale.id,
       entityType: "periods",
-      entityId: rows[0].id,
+      entityId: created.id,
       action: "create",
       changes: { code, name },
     });
 
-    return jsonResponse({ data: rows[0] }, 201);
+    return jsonResponse({ data: created }, 201);
   }
 
   const idMatch = apiPath.match(/^\/periods\/(\d+)$/);
@@ -134,10 +145,6 @@ export async function handlePeriodsRoute(
       allow_gestor_view_when_closed?: boolean;
       allowed_sales_ids?: number[];
     };
-
-    if (body.is_default) {
-      await db.query(`UPDATE public.periods SET is_default = false`);
-    }
 
     const nextName = body.name?.trim() || current.name;
     const nextStatus =
@@ -169,28 +176,46 @@ export async function handlePeriodsRoute(
           ? null
           : current.closed_by;
 
-    const { rows } = await db.query<PeriodRow>(
-      `UPDATE public.periods
-       SET name = $1,
-           status = $2,
-           is_default = $3,
-           allow_gestor_view_when_closed = $4,
-           allowed_sales_ids = $5::bigint[],
-           closed_at = $6,
-           closed_by = $7
-       WHERE id = $8
-       RETURNING *`,
-      [
-        nextName,
-        nextStatus,
-        nextDefault,
-        nextAllowView,
-        nextAllowedIds,
-        closedAt,
-        closedBy,
-        id,
-      ],
-    );
+    const client = await db.connect();
+    let updated: PeriodRow;
+    try {
+      await client.query("BEGIN");
+      if (body.is_default) {
+        await client.query(
+          `UPDATE public.periods SET is_default = false WHERE id <> $1`,
+          [id],
+        );
+      }
+      const { rows } = await client.query<PeriodRow>(
+        `UPDATE public.periods
+         SET name = $1,
+             status = $2,
+             is_default = $3,
+             allow_gestor_view_when_closed = $4,
+             allowed_sales_ids = $5::bigint[],
+             closed_at = $6,
+             closed_by = $7
+         WHERE id = $8
+         RETURNING *`,
+        [
+          nextName,
+          nextStatus,
+          nextDefault,
+          nextAllowView,
+          nextAllowedIds,
+          closedAt,
+          closedBy,
+          id,
+        ],
+      );
+      updated = rows[0];
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
 
     await recordAuditLog(db, {
       salesId: currentSale.id,
@@ -205,7 +230,7 @@ export async function handlePeriodsRoute(
       },
     });
 
-    return jsonResponse({ data: rows[0] });
+    return jsonResponse({ data: updated });
   }
 
   if (idMatch && req.method === "DELETE") {

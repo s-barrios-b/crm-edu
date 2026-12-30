@@ -49,7 +49,7 @@ export async function handleStorageRoute(
     }
     if (!r2Res.ok) {
       return jsonResponse(
-        { message: `Storage fetch failed (${r2Res.status})` },
+        { message: "No se pudo obtener el archivo del almacenamiento." },
         502,
       );
     }
@@ -90,6 +90,40 @@ export async function handleStorageRoute(
     if (!key) {
       return jsonResponse({ message: "Invalid storage key" }, 400);
     }
+
+    // IDOR protection: only admins or the uploader can delete, and never if referenced in DB
+    const { rows: metaRows } = await db.query<{ sales_id: number | null }>(
+      `SELECT sales_id FROM public.storage_objects WHERE key = $1 LIMIT 1`,
+      [key],
+    );
+    const meta = metaRows[0];
+    if (!currentSale.administrator) {
+      if (!meta || Number(meta.sales_id) !== Number(currentSale.id)) {
+        return jsonResponse(
+          { message: "No tienes permisos para eliminar este archivo." },
+          403,
+        );
+      }
+    }
+
+    const { rows: refRows } = await db.query<{ ref_count: number }>(
+      `SELECT (
+         (SELECT count(*) FROM public.contact_notes cn, unnest(cn.attachments) a WHERE a->>'path' = $1) +
+         (SELECT count(*) FROM public.deal_notes dn, unnest(dn.attachments) a WHERE a->>'path' = $1) +
+         (SELECT count(*) FROM public.applicant_checklist ac WHERE ac.attachment_key = $1)
+       )::int AS ref_count`,
+      [key],
+    );
+    if (Number(refRows[0]?.ref_count ?? 0) > 0) {
+      return jsonResponse(
+        {
+          message:
+            "El archivo está referenciado por una nota o checklist activo y no puede eliminarse directamente.",
+        },
+        409,
+      );
+    }
+
     await deleteObjectFromR2(key);
     await releaseStorageQuota(db, key);
     return jsonResponse({ ok: true, key });

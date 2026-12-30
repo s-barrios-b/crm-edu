@@ -49,115 +49,115 @@ const Header = () => {
 
   return (
     <>
-      <nav className="grow">
-        <header className="bg-cuc-gradient text-white shadow-sm">
-          <div className="px-4">
-            <div className="flex justify-between items-center flex-1">
-              <Link
-                to="/"
-                className="flex items-center gap-2.5 text-white no-underline"
+      <header className="bg-cuc-gradient text-white shadow-sm">
+        <div className="px-4">
+          <div className="flex justify-between items-center gap-2 min-w-0">
+            <Link
+              to="/"
+              className="flex items-center gap-2.5 text-white no-underline shrink-0"
+            >
+              <img className="h-7 shrink-0" src={darkModeLogo} alt={title} />
+              <span className="text-lg font-bold tracking-tight whitespace-nowrap">
+                {title}
+              </span>
+            </Link>
+            <div className="min-w-0 overflow-x-auto">
+              <nav aria-label="Navegación principal" className="flex">
+                <NavigationTab
+                  label={translate("ra.page.dashboard")}
+                  to="/"
+                  isActive={currentPath === "/"}
+                />
+                <NavigationTab
+                  label={translate("resources.contacts.name", {
+                    smart_count: 2,
+                  })}
+                  to="/contacts"
+                  isActive={currentPath === "/contacts"}
+                />
+                <NavigationTab
+                  label={translate("resources.companies.name", {
+                    smart_count: 2,
+                  })}
+                  to="/companies"
+                  isActive={currentPath === "/companies"}
+                />
+                <NavigationTab
+                  label={translate("resources.deals.name", {
+                    smart_count: 2,
+                  })}
+                  to="/deals"
+                  isActive={currentPath === "/deals"}
+                />
+                <NavigationTab
+                  label="Consolidado"
+                  to="/reports"
+                  isActive={currentPath === "/reports"}
+                />
+              </nav>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div
+                className="hidden md:flex items-center gap-1.5 rounded-md bg-white/15 px-2 py-1 text-xs text-white"
+                title="Periodo académico activo"
               >
-                <img className="h-7" src={darkModeLogo} alt={title} />
-                <h1 className="text-lg font-bold tracking-tight">{title}</h1>
-              </Link>
-              <div>
-                <nav className="flex">
-                  <NavigationTab
-                    label={translate("ra.page.dashboard")}
-                    to="/"
-                    isActive={currentPath === "/"}
-                  />
-                  <NavigationTab
-                    label={translate("resources.contacts.name", {
-                      smart_count: 2,
-                    })}
-                    to="/contacts"
-                    isActive={currentPath === "/contacts"}
-                  />
-                  <NavigationTab
-                    label={translate("resources.companies.name", {
-                      smart_count: 2,
-                    })}
-                    to="/companies"
-                    isActive={currentPath === "/companies"}
-                  />
-                  <NavigationTab
-                    label={translate("resources.deals.name", {
-                      smart_count: 2,
-                    })}
-                    to="/deals"
-                    isActive={currentPath === "/deals"}
-                  />
-                  <NavigationTab
-                    label="Consolidado"
-                    to="/reports"
-                    isActive={currentPath === "/reports"}
-                  />
-                </nav>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div
-                  className="hidden md:flex items-center gap-1.5 rounded-md bg-white/15 px-2 py-1 text-xs text-white"
-                  title="Periodo académico activo"
+                {isSelectedPeriodClosed ? (
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <Calendar className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <Select
+                  value={selectedPeriod}
+                  onValueChange={(val) => {
+                    if (val) setSelectedPeriod(val);
+                  }}
                 >
-                  {isSelectedPeriodClosed ? (
-                    <Lock className="h-3.5 w-3.5 shrink-0" />
-                  ) : (
-                    <Calendar className="h-3.5 w-3.5 shrink-0" />
-                  )}
-                  <Select
-                    value={selectedPeriod}
-                    onValueChange={(val) => {
-                      if (val) setSelectedPeriod(val);
-                    }}
+                  <SelectTrigger
+                    aria-label="Periodo activo"
+                    className="h-auto w-auto gap-1 border-0 bg-transparent p-0 text-xs font-medium text-white shadow-none focus-visible:ring-0 [&_svg]:text-white/80"
                   >
-                    <SelectTrigger
-                      aria-label="Periodo activo"
-                      className="h-auto w-auto gap-1 border-0 bg-transparent p-0 text-xs font-medium text-white shadow-none focus-visible:ring-0 [&_svg]:text-white/80"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl shadow-md">
-                      {periods.map((p) => (
-                        <SelectItem
-                          key={p.code}
-                          value={p.code}
-                          className="rounded-md text-xs"
-                        >
-                          {p.code}
-                          {p.status === "closed" ? " (Cerrado)" : ""}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value="all" className="rounded-md text-xs">
-                        Todos
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl shadow-md">
+                    {periods.map((p) => (
+                      <SelectItem
+                        key={p.code}
+                        value={p.code}
+                        className="rounded-md text-xs"
+                      >
+                        {p.code}
+                        {p.status === "closed" ? " (Cerrado)" : ""}
                       </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <GlobalSearchButton />
-                <div className="flex items-center [&_button]:text-white [&_button:hover]:bg-white/15 [&_button:hover]:text-white">
-                  <ThemeModeToggle />
-                  <RefreshButton />
-                </div>
-                <UserMenu>
-                  <ProfileMenu />
-                  <CanAccess resource="sales" action="list">
-                    <UsersMenu />
-                  </CanAccess>
-                  <CanAccess resource="configuration" action="edit">
-                    <SettingsMenu />
-                    <PeriodsMenu />
-                  </CanAccess>
-                  <CanAccess resource="deletion_requests" action="list">
-                    <DeletionRequestsMenuItem />
-                  </CanAccess>
-                  <ImportFromJsonMenuItem />
-                </UserMenu>
+                    ))}
+                    <SelectItem value="all" className="rounded-md text-xs">
+                      Todos
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+              <GlobalSearchButton />
+              <div className="flex items-center [&_button]:text-white [&_button:hover]:bg-white/15 [&_button:hover]:text-white">
+                <ThemeModeToggle />
+                <RefreshButton />
+              </div>
+              <UserMenu>
+                <ProfileMenu />
+                <CanAccess resource="sales" action="list">
+                  <UsersMenu />
+                </CanAccess>
+                <CanAccess resource="configuration" action="edit">
+                  <SettingsMenu />
+                  <PeriodsMenu />
+                </CanAccess>
+                <CanAccess resource="deletion_requests" action="list">
+                  <DeletionRequestsMenuItem />
+                </CanAccess>
+                <ImportFromJsonMenuItem />
+              </UserMenu>
             </div>
           </div>
-        </header>
-      </nav>
+        </div>
+      </header>
     </>
   );
 };

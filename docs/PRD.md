@@ -24,14 +24,16 @@ Los equipos de admisiones de posgrados necesitan centralizar el ciclo de vida de
 
 ### RF-01: Autenticación y Control de Acceso
 - Inicio de sesión por correo y contraseña con cookie de sesión (`HttpOnly`, solo por visita).
-- Solo usuarios previamente creados en `public.sales` pueden acceder.
+- Solo usuarios previamente creados en `public.sales` pueden acceder; el auto-registro público está cerrado por defecto (`PUBLIC_SIGNUP_ENABLED=true` + `ALLOWED_EMAIL_DOMAIN`) y `/api/auth/signup` está retirado (`410`).
+- Verificación OTP persistida en servidor (`public.register_otps`) con HMAC-SHA256 + sal, expiración de 10 min y límite de 5 intentos; rate limiting distribuido en `public.auth_rate_limits` y `crypto.scrypt` asíncrono.
 - Soporte opcional (deshabilitado por defecto) para Microsoft Entra ID mediante `MICROSOFT_SSO_ENABLED=true`.
 - Cuentas deshabilitadas son rechazadas con mensaje claro en español.
 
 ### RF-02: Gestión de Aspirantes y Embudo de Posgrados
 - Programas soportados: **Maestría en Educación** y **Doctorado en Educación**.
 - Etapas del embudo: `Interesado → Contactado → Inscrito → Entrevista → Admitido → Matriculado → No Interesado`.
-- Tabla de contactos esencial de 7 columnas: Nombre, Etapa, Correo / Teléfono, Programa, Temperatura, Tareas y Última modificación con autor.
+- Reordenamiento Kanban atómico y transaccional mediante `POST /api/rpc/reorder-deals` con reversión optimista en caso de error.
+- Tabla de contactos esencial de 7 columnas: Nombre, Etapa, Correo / Teléfono, Programa, Temperatura, Tareas y Última modificación con autor, con ordenamiento múltiple y autofiltros tipo Excel (`tableSort.ts`, `ExcelColumnFilter.tsx`).
 - Hitos visuales automáticos en notas al cambiar de etapa y sugerencias de tareas según la etapa (`nextStepSuggestions.ts`).
 - Deduplicación de aspirantes y solicitudes de eliminación revisables por administradores.
 
@@ -54,11 +56,11 @@ Los equipos de admisiones de posgrados necesitan centralizar el ciclo de vida de
 - **WhatsApp:** Diálogo guiado para seguimiento rápido desde la ficha del aspirante.
 
 ### RF-07: Reportes, Vistas Guardadas y Alertas SLA
-- Consolidado con gráficas (Nivo) y vistas guardadas por usuario.
+- Consolidado con gráficas (Nivo), exportación CSV protegida contra inyección de fórmulas (`safeExcelText.ts`), vistas guardadas por usuario (incluye `period`) y sincronización con el selector global de periodo.
 - Endpoint cron `GET /api/cron/sla-alerts` protegido por `CRON_SECRET` para alertas de seguimiento.
 
 ### RF-08: Sincronización en Tiempo Real
-- Propagación instantánea de cambios entre pestañas y usuarios mediante **Pusher Channels (`mt1`)** y `BroadcastChannel`.
+- Propagación instantánea de cambios entre pestañas y usuarios mediante **Pusher Channels (`mt1`)** en canal privado autenticado (`private-crm-edu` + `POST /api/pusher/auth`) y `BroadcastChannel`.
 
 ## 4. Requerimientos No Funcionales
 

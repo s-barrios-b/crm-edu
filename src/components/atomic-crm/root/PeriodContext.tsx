@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { neonQueuedFetch } from "../providers/neon/requestQueue";
 
 export interface PeriodItem {
   id: number;
@@ -46,7 +47,7 @@ const STORAGE_KEY = "crm_edu.selected_period";
 const PeriodContext = createContext<PeriodContextValue>({
   periods: [],
   openPeriods: [],
-  selectedPeriod: "2026-2",
+  selectedPeriod: "",
   setSelectedPeriod: () => {},
   activePeriodObj: undefined,
   isSelectedPeriodClosed: false,
@@ -68,7 +69,9 @@ export const PeriodProvider = ({ children }: { children: ReactNode }) => {
     queryKey: ["periods"],
     staleTime: 30_000,
     queryFn: async () => {
-      const res = await fetch("/api/periods", { credentials: "include" });
+      const res = await neonQueuedFetch("/api/periods", {
+        credentials: "include",
+      });
       if (!res.ok) return [] as PeriodItem[];
       const body = (await res.json()) as { data?: PeriodItem[] };
       return body.data ?? [];
@@ -163,7 +166,7 @@ export const PeriodProvider = ({ children }: { children: ReactNode }) => {
     return {
       periods,
       openPeriods,
-      selectedPeriod: selectedPeriod || "2026-2",
+      selectedPeriod: selectedPeriod || "",
       setSelectedPeriod,
       activePeriodObj,
       isSelectedPeriodClosed,

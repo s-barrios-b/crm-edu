@@ -13,6 +13,7 @@ import { useNotify, type Identifier } from "ra-core";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { neonQueuedFetch } from "../providers/neon/requestQueue";
 
 interface ChecklistItem {
   item_key: string;
@@ -53,10 +54,10 @@ export const ContactChecklistPanel = ({
   const queryClient = useQueryClient();
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
-  const { data, isPending } = useQuery({
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["applicant-checklist", contactId],
     queryFn: async () => {
-      const res = await fetch(
+      const res = await neonQueuedFetch(
         `/api/checklist?contactId=${encodeURIComponent(String(contactId))}`,
         { credentials: "include" },
       );
@@ -69,7 +70,7 @@ export const ContactChecklistPanel = ({
 
   const toggleMutation = useMutation({
     mutationFn: async (payload: TogglePayload) => {
-      const res = await fetch("/api/checklist/toggle", {
+      const res = await neonQueuedFetch("/api/checklist/toggle", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -109,7 +110,7 @@ export const ContactChecklistPanel = ({
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const uploadRes = await fetch("/api/upload", {
+      const uploadRes = await neonQueuedFetch("/api/upload", {
         method: "POST",
         credentials: "include",
         body: formData,
@@ -149,11 +150,27 @@ export const ContactChecklistPanel = ({
     }
   };
 
-  if (isPending || !data) {
+  if (isPending) {
     return (
       <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         Cargando checklist documental...
+      </div>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <span>No se pudo cargar el checklist documental.</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void refetch()}
+        >
+          Reintentar
+        </Button>
       </div>
     );
   }
@@ -170,15 +187,17 @@ export const ContactChecklistPanel = ({
           </div>
           <Badge
             variant={data.progressPercent === 100 ? "default" : "secondary"}
-            className="text-xs"
+            className="text-xs tabular-nums"
           >
             {data.completedCount}/{data.totalCount} ({data.progressPercent}%)
           </Badge>
         </div>
         <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
           <div
-            className="h-full bg-primary transition-all duration-300"
-            style={{ width: `${data.progressPercent}%` }}
+            className="h-full w-full origin-left bg-primary transition-transform duration-200 ease-out motion-reduce:transition-none"
+            style={{
+              transform: `scaleX(${Math.max(0, Math.min(1, data.progressPercent / 100))})`,
+            }}
           />
         </div>
       </div>

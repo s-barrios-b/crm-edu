@@ -90,7 +90,7 @@ export default defineConfig({
         },
       },
     },
-    sourcemap: true,
+    sourcemap: "hidden",
   },
   resolve: {
     preserveSymlinks: true,

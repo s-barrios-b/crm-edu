@@ -6,23 +6,28 @@ import { ErrorBoundary } from "react-error-boundary";
 import { ScrollRestoration } from "react-router";
 
 import { DataImportProvider } from "../dataImport/DataImportProvider";
+import { useRealtimeSync } from "../misc/useRealtimeSync";
+import { PeriodProvider } from "../root/PeriodContext";
 import { useConfigurationLoader } from "../root/useConfigurationLoader";
 import { MobileNavigation } from "./MobileNavigation";
 import { PullToRefresh } from "./PullToRefresh";
 
 export const MobileLayout = ({ children }: { children: ReactNode }) => {
   useConfigurationLoader();
+  useRealtimeSync();
   return (
-    <DataImportProvider>
-      <ScrollRestoration />
-      <PullToRefresh />
-      <ErrorBoundary FallbackComponent={Error}>
-        <Suspense fallback={<Skeleton className="h-12 w-12 rounded-full" />}>
-          {children}
-        </Suspense>
-      </ErrorBoundary>
-      <MobileNavigation />
-      <Notification mobileOffset={{ bottom: "72px" }} />
-    </DataImportProvider>
+    <PeriodProvider>
+      <DataImportProvider>
+        <ScrollRestoration />
+        <PullToRefresh />
+        <ErrorBoundary FallbackComponent={Error}>
+          <Suspense fallback={<Skeleton className="h-12 w-12 rounded-full" />}>
+            {children}
+          </Suspense>
+        </ErrorBoundary>
+        <MobileNavigation />
+        <Notification mobileOffset={{ bottom: "72px" }} />
+      </DataImportProvider>
+    </PeriodProvider>
   );
 };

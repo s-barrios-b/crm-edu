@@ -294,6 +294,53 @@ export async function handleReportsRoute(
     if (period) {
       dealParams.push(period);
       dealConds.push(`d.period = $${dealParams.length}`);
+      contactParams.push(period);
+      contactConds.push(
+        `(coalesce(c.custom_values->>'cohorte', '') = $${contactParams.length} OR EXISTS (
+          SELECT 1 FROM public.deals pd
+          WHERE pd.contact_ids @> ARRAY[c.id]
+            AND pd.archived_at IS NULL
+            AND pd.period = $${contactParams.length}
+        ))`,
+      );
+    }
+
+    if (!currentSale.administrator) {
+      dealParams.push(Number(currentSale.id));
+      const dSaleParam = `$${dealParams.length}::bigint`;
+      dealConds.push(
+        `NOT EXISTS (
+          SELECT 1 FROM public.periods p
+          WHERE p.code = d.period
+            AND (
+              (p.status = 'closed' AND p.allow_gestor_view_when_closed = false)
+              OR (cardinality(p.allowed_sales_ids) > 0 AND NOT (${dSaleParam} = ANY(p.allowed_sales_ids)))
+            )
+        )`,
+      );
+
+      contactParams.push(Number(currentSale.id));
+      const cSaleParam = `$${contactParams.length}::bigint`;
+      contactConds.push(
+        `NOT EXISTS (
+          SELECT 1 FROM public.periods p
+          WHERE p.code = COALESCE(
+            (
+              SELECT NULLIF(trim(d2.period), '')
+              FROM public.deals d2
+              WHERE d2.contact_ids @> ARRAY[c.id]
+                AND d2.archived_at IS NULL
+              ORDER BY d2.updated_at DESC NULLS LAST, d2.id DESC
+              LIMIT 1
+            ),
+            NULLIF(trim(c.custom_values->>'cohorte'), '')
+          )
+            AND (
+              (p.status = 'closed' AND p.allow_gestor_view_when_closed = false)
+              OR (cardinality(p.allowed_sales_ids) > 0 AND NOT (${cSaleParam} = ANY(p.allowed_sales_ids)))
+            )
+        )`,
+      );
     }
 
     const { rows: allCustomFields } = await db.query<{

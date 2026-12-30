@@ -6,10 +6,52 @@ const CURRENT_SALE_CACHE_KEY = "RaStore.auth.current_sale";
 const TAB_AUTH_ACTIVE_KEY = "crm_edu.tab_authenticated";
 const OAUTH_PENDING_KEY = "crm_edu.oauth_pending";
 const QUERY_PERSIST_CACHE_KEY = "REACT_QUERY_OFFLINE_CACHE";
+const SALE_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 let bootInitialized = false;
 let awaitingOAuthSession = false;
-let pendingLogoutPromise: Promise<unknown> | null = null;
+
+interface CachedSalePayload {
+  sale: unknown;
+  cachedAt: number;
+}
+
+function readCachedSale(session: Storage | null): unknown | undefined {
+  if (!session) return undefined;
+  const raw = session.getItem(CURRENT_SALE_CACHE_KEY);
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as
+      CachedSalePayload | Record<string, unknown>;
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "sale" in parsed &&
+      "cachedAt" in parsed &&
+      typeof parsed.cachedAt === "number"
+    ) {
+      if (Date.now() - parsed.cachedAt > SALE_CACHE_TTL_MS) {
+        session.removeItem(CURRENT_SALE_CACHE_KEY);
+        return undefined;
+      }
+      return parsed.sale;
+    }
+    return parsed;
+  } catch {
+    session.removeItem(CURRENT_SALE_CACHE_KEY);
+    return undefined;
+  }
+}
+
+function writeCachedSale(session: Storage | null, sale: unknown): void {
+  if (!session) return;
+  try {
+    const payload: CachedSalePayload = { sale, cachedAt: Date.now() };
+    session.setItem(CURRENT_SALE_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 function getLocalStorage(): Storage | null {
   if (typeof window !== "undefined" && window.localStorage) {
@@ -59,8 +101,8 @@ function initializeTabAuthState() {
   }
 
   // Keep session only on an explicit page reload (F5 / chunk reload) of an already logged-in tab.
-  // Any fresh visit to the link (new tab, bookmark, address bar, external link, browser reopen)
-  // clears the tab auth state and forces a fresh login.
+  // Opening a fresh tab clears ONLY this tab's local session markers so it does NOT destroy
+  // the shared HttpOnly cookie and log out other active tabs.
   const navType = getNavigationType();
   if (navType === "reload" && session.getItem(TAB_AUTH_ACTIVE_KEY) === "true") {
     return;
@@ -69,17 +111,6 @@ function initializeTabAuthState() {
   session.removeItem(TAB_AUTH_ACTIVE_KEY);
   session.removeItem(CURRENT_SALE_CACHE_KEY);
   getLocalStorage()?.removeItem(QUERY_PERSIST_CACHE_KEY);
-
-  if (typeof fetch === "function") {
-    pendingLogoutPromise = fetch("/api/auth/logout", {
-      method: "POST",
-      credentials: "include",
-    })
-      .catch(() => undefined)
-      .finally(() => {
-        pendingLogoutPromise = null;
-      });
-  }
 }
 
 export function markTabAuthenticated() {
@@ -110,7 +141,6 @@ export function markInitializedCache() {
 export function _resetAuthProviderStateForTests() {
   bootInitialized = false;
   awaitingOAuthSession = false;
-  pendingLogoutPromise = null;
 }
 
 export async function getIsInitialized(): Promise<boolean> {
@@ -142,9 +172,11 @@ const getSale = async () => {
   }
 
   const session = getSessionStorage();
-  const cachedValue = session?.getItem(CURRENT_SALE_CACHE_KEY);
-  if (cachedValue != null && isTabAuthenticated()) {
-    return JSON.parse(cachedValue);
+  if (isTabAuthenticated()) {
+    const cachedSale = readCachedSale(session);
+    if (cachedSale !== undefined) {
+      return cachedSale as any;
+    }
   }
 
   const res = await fetch("/api/auth/me", { credentials: "include" });
@@ -163,7 +195,7 @@ const getSale = async () => {
   }
 
   markTabAuthenticated();
-  session?.setItem(CURRENT_SALE_CACHE_KEY, JSON.stringify(body.sale));
+  writeCachedSale(session, body.sale);
   return body.sale;
 };
 
@@ -174,10 +206,6 @@ export const getAuthProvider = (): AuthProvider => {
       password?: string;
       microsoft?: boolean;
     }) => {
-      if (pendingLogoutPromise) {
-        await pendingLogoutPromise;
-      }
-
       if (params?.microsoft) {
         clearAuthCache();
         bootInitialized = true;

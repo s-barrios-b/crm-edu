@@ -1,17 +1,33 @@
 import {
   createHash,
+  createHmac,
   randomBytes,
   randomInt,
+  randomUUID,
+  scrypt,
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
+import { promisify } from "node:util";
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 import { getDb } from "./db.js";
 import { isEmailConfigured, sendEmail } from "./mailer.js";
+import {
+  checkDistributedRateLimit,
+  getCanonicalBaseUrl,
+  getClientIp,
+  parseJsonBody,
+} from "./security.js";
+
+const scryptAsync = promisify(scrypt);
 
 const SESSION_COOKIE_NAME = "crm_edu_session";
 const OAUTH_STATE_COOKIE_NAME = "crm_edu_oauth_state";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 12; // 12 hours server-side JWT expiry
+const OTP_TTL_SECONDS = 10 * 60; // 10 minutes
+const OTP_MAX_ATTEMPTS = 5;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface SessionSale {
   id: number;
@@ -45,6 +61,12 @@ export function hashPassword(password: string): string {
   return `${salt}:${hash}`;
 }
 
+export async function hashPasswordAsync(password: string): Promise<string> {
+  const salt = randomBytes(16).toString("hex");
+  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
+  return `${salt}:${derived.toString("hex")}`;
+}
+
 export function verifyPassword(password: string, storedHash: string): boolean {
   const [salt, keyHex] = storedHash.split(":");
   if (!salt || !keyHex) return false;
@@ -52,6 +74,24 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   const stored = Buffer.from(keyHex, "hex");
   if (derived.length !== stored.length) return false;
   return timingSafeEqual(derived, stored);
+}
+
+export async function verifyPasswordAsync(
+  password: string,
+  storedHash: string,
+): Promise<boolean> {
+  const [salt, keyHex] = storedHash.split(":");
+  if (!salt || !keyHex) return false;
+  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
+  const stored = Buffer.from(keyHex, "hex");
+  if (derived.length !== stored.length) return false;
+  return timingSafeEqual(derived, stored);
+}
+
+function computeOtpHmac(email: string, salt: string, code: string): string {
+  return createHmac("sha256", getAuthSecret())
+    .update(`${email}:${salt}:${code}`, "utf8")
+    .digest("hex");
 }
 
 function parseCookies(req: Request): Record<string, string> {
@@ -62,7 +102,11 @@ function parseCookies(req: Request): Record<string, string> {
     if (idx > 0) {
       const key = part.slice(0, idx).trim();
       const val = part.slice(idx + 1).trim();
-      result[key] = decodeURIComponent(val);
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        // Ignore malformed percent-encoded cookie values
+      }
     }
   }
   return result;
@@ -151,14 +195,24 @@ export function jsonResponse(
 }
 
 function getRequestOrigin(req: Request): string {
-  const proto =
-    req.headers.get("x-forwarded-proto") ||
-    new URL(req.url).protocol.replace(":", "");
-  const host =
-    req.headers.get("x-forwarded-host") ||
-    req.headers.get("host") ||
-    new URL(req.url).host;
-  return `${proto}://${host}`;
+  return getCanonicalBaseUrl(req);
+}
+
+function isAllowedEmailDomain(email: string): boolean {
+  const allowedDomain = process.env.ALLOWED_EMAIL_DOMAIN?.trim().toLowerCase();
+  if (!allowedDomain) return true;
+  return email.endsWith(`@${allowedDomain}`);
+}
+
+function rateLimitExceededResponse(retryAfterSeconds: number): Response {
+  return jsonResponse(
+    {
+      message:
+        "Demasiados intentos en poco tiempo. Espera unos minutos e intenta nuevamente.",
+    },
+    429,
+    { "Retry-After": String(retryAfterSeconds) },
+  );
 }
 
 export async function handleAuthRoute(
@@ -178,6 +232,7 @@ export async function handleAuthRoute(
   }
 
   const db = getDb();
+  const isProd = process.env.NODE_ENV === "production";
 
   // GET /api/auth/me
   if (subpath === "/me" && req.method === "GET") {
@@ -188,62 +243,32 @@ export async function handleAuthRoute(
     return jsonResponse({ authenticated: true, sale });
   }
 
-  // POST /api/auth/signup (first admin setup only)
+  // POST /api/auth/signup — Retired in favor of scripts/seed-admin.mjs
   if (subpath === "/signup" && req.method === "POST") {
-    const body = (await req.json()) as {
-      email?: string;
-      password?: string;
-      first_name?: string;
-      last_name?: string;
-    };
-    const email = body.email?.trim().toLowerCase();
-    const password = body.password;
-    const first_name = body.first_name?.trim() || "Admin";
-    const last_name = body.last_name?.trim() || "User";
-
-    if (!email || !password || password.length < 6) {
-      return jsonResponse(
-        { message: "Email and password (min 6 chars) are required" },
-        400,
-      );
-    }
-
-    const { rows: countRows } = await db.query<{ count: number }>(
-      "SELECT count(id)::int AS count FROM public.sales",
+    return jsonResponse(
+      {
+        message:
+          "El endpoint de registro inicial ha sido retirado. Usa scripts/seed-admin.mjs para crear el administrador inicial.",
+      },
+      410,
     );
-    if ((countRows[0]?.count ?? 0) > 0) {
-      return jsonResponse(
-        { message: "Sign up is not allowed once initialized" },
-        403,
-      );
-    }
-
-    const passwordHash = hashPassword(password);
-    const { rows: userRows } = await db.query<{ id: string }>(
-      `INSERT INTO public.auth_users (email, password_hash)
-       VALUES ($1, $2)
-       RETURNING id`,
-      [email, passwordHash],
-    );
-    const userId = userRows[0].id;
-
-    const { rows: saleRows } = await db.query<SessionSale>(
-      `INSERT INTO public.sales (first_name, last_name, email, user_id, administrator, disabled)
-       VALUES ($1, $2, $3, $4, true, false)
-       RETURNING id, user_id, email, first_name, last_name, administrator, disabled, avatar, secondary_emails`,
-      [first_name, last_name, email, userId],
-    );
-
-    const cookie = await createSessionCookie(userId, req);
-    return jsonResponse({ id: userId, email, sale: saleRows[0] }, 201, {
-      "Set-Cookie": cookie,
-    });
   }
 
-  // POST /api/auth/register/request-code — Send 6-digit email verification OTP via Resend
+  // POST /api/auth/register/request-code — Send 6-digit email verification OTP stored in Postgres
   if (subpath === "/register/request-code" && req.method === "POST") {
-    const body = (await req.json()) as { email?: string };
-    const email = body.email?.trim().toLowerCase();
+    const ip = getClientIp(req);
+    const ipLimit = await checkDistributedRateLimit(
+      db,
+      `otp_req_ip:${ip}`,
+      8,
+      900,
+    );
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
+    const body = await parseJsonBody<{ email?: string }>(req);
+    const email = body?.email?.trim().toLowerCase();
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return jsonResponse(
@@ -252,31 +277,72 @@ export async function handleAuthRoute(
       );
     }
 
+    const emailLimit = await checkDistributedRateLimit(
+      db,
+      `otp_req_email:${email}`,
+      4,
+      900,
+    );
+    if (!emailLimit.allowed) {
+      return rateLimitExceededResponse(emailLimit.retryAfterSeconds);
+    }
+
+    const { rows: countRows } = await db.query<{ count: number }>(
+      "SELECT count(id)::int AS count FROM public.sales",
+    );
+    const isFirstUser = (countRows[0]?.count ?? 0) === 0;
+    const publicSignupEnabled = process.env.PUBLIC_SIGNUP_ENABLED === "true";
+
+    if (!isFirstUser && !publicSignupEnabled) {
+      return jsonResponse(
+        {
+          message:
+            "El registro público está cerrado. Solicita a un administrador que cree tu cuenta.",
+        },
+        403,
+      );
+    }
+
+    if (!isFirstUser && !isAllowedEmailDomain(email)) {
+      const domain = process.env.ALLOWED_EMAIL_DOMAIN?.trim().toLowerCase();
+      return jsonResponse(
+        {
+          message: `Solo se permiten correos institucionales @${domain}.`,
+        },
+        403,
+      );
+    }
+
     const { rows: existing } = await db.query<{ id: string }>(
       "SELECT id FROM public.auth_users WHERE email = $1 LIMIT 1",
       [email],
     );
+    // Avoid account enumeration (409 leak): respond identically without sending an OTP
     if (existing[0]) {
-      return jsonResponse(
-        { message: "Ya existe una cuenta registrada con este correo." },
-        409,
-      );
+      return jsonResponse({
+        ok: true,
+        verificationToken: randomUUID(),
+        expiresInSeconds: OTP_TTL_SECONDS,
+      });
     }
 
     const code = String(randomInt(100000, 1000000));
-    const codeHash = createHash("sha256")
-      .update(`${email}:${code}`)
-      .digest("hex");
+    const salt = randomBytes(16).toString("hex");
+    const codeHmac = computeOtpHmac(email, salt, code);
+    const challengeId = randomUUID();
 
-    const verificationToken = await new SignJWT({
-      purpose: "register_otp",
-      email,
-      codeHash,
-    })
-      .setProtectedHeader({ alg: "HS256" })
-      .setIssuedAt()
-      .setExpirationTime("10m")
-      .sign(getAuthSecret());
+    await db.query(
+      `INSERT INTO public.register_otps (challenge_id, email, salt, code_hmac, attempts, max_attempts, expires_at)
+       VALUES ($1, $2, $3, $4, 0, $5, now() + ($6 || ' seconds')::interval)`,
+      [
+        challengeId,
+        email,
+        salt,
+        codeHmac,
+        OTP_MAX_ATTEMPTS,
+        String(OTP_TTL_SECONDS),
+      ],
+    );
 
     if (isEmailConfigured()) {
       try {
@@ -295,45 +361,56 @@ export async function handleAuthRoute(
           `,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error("[Auth] OTP email failed:", message);
+        console.error("[Auth] OTP email failed:", err);
         return jsonResponse(
           {
-            message: `No se pudo enviar el correo de verificación: ${message}`,
+            message:
+              "No se pudo enviar el correo de verificación en este momento.",
           },
           502,
         );
       }
-    } else {
+    } else if (!isProd) {
       console.warn(`[Auth] Registration OTP code for ${email}: ${code}`);
     }
 
     return jsonResponse({
       ok: true,
-      verificationToken,
-      expiresInSeconds: 600,
+      verificationToken: challengeId,
+      expiresInSeconds: OTP_TTL_SECONDS,
     });
   }
 
-  // POST /api/auth/register/verify — Verify 6-digit OTP and create user account
+  // POST /api/auth/register/verify — Verify 6-digit OTP server-side and create user account
   if (subpath === "/register/verify" && req.method === "POST") {
-    const body = (await req.json()) as {
+    const ip = getClientIp(req);
+    const ipLimit = await checkDistributedRateLimit(
+      db,
+      `otp_verify_ip:${ip}`,
+      15,
+      900,
+    );
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
+    const body = await parseJsonBody<{
       email?: string;
       code?: string;
       verificationToken?: string;
       first_name?: string;
       last_name?: string;
       password?: string;
-    };
+    }>(req);
 
-    const email = body.email?.trim().toLowerCase();
-    const code = body.code?.trim();
-    const verificationToken = body.verificationToken?.trim();
-    const first_name = body.first_name?.trim() || "Usuario";
-    const last_name = body.last_name?.trim() || "CRM";
-    const password = body.password;
+    const email = body?.email?.trim().toLowerCase();
+    const code = body?.code?.trim();
+    const challengeId = body?.verificationToken?.trim();
+    const first_name = body?.first_name?.trim() || "Usuario";
+    const last_name = body?.last_name?.trim() || "CRM";
+    const password = body?.password;
 
-    if (!email || !code || !verificationToken) {
+    if (!email || !code || !challengeId || !UUID_REGEX.test(challengeId)) {
       return jsonResponse(
         { message: "Correo, código y token de verificación son obligatorios." },
         400,
@@ -346,38 +423,84 @@ export async function handleAuthRoute(
       );
     }
 
-    try {
-      const { payload } = await jwtVerify(verificationToken, getAuthSecret());
-      if (
-        payload.purpose !== "register_otp" ||
-        payload.email !== email ||
-        typeof payload.codeHash !== "string"
-      ) {
-        return jsonResponse(
-          { message: "Token de verificación inválido." },
-          400,
-        );
-      }
+    const { rows: countRows } = await db.query<{ count: number }>(
+      "SELECT count(id)::int AS count FROM public.sales",
+    );
+    const isFirstUser = (countRows[0]?.count ?? 0) === 0;
+    const publicSignupEnabled = process.env.PUBLIC_SIGNUP_ENABLED === "true";
 
-      const expectedHash = createHash("sha256")
-        .update(`${email}:${code}`)
-        .digest("hex");
-      const expectedBuf = Buffer.from(expectedHash, "hex");
-      const actualBuf = Buffer.from(payload.codeHash, "hex");
-      if (
-        expectedBuf.length !== actualBuf.length ||
-        !timingSafeEqual(expectedBuf, actualBuf)
-      ) {
-        return jsonResponse(
-          { message: "El código de verificación es incorrecto." },
-          400,
-        );
-      }
-    } catch {
+    if (!isFirstUser && !publicSignupEnabled) {
+      return jsonResponse(
+        {
+          message:
+            "El registro público está cerrado. Solicita a un administrador que cree tu cuenta.",
+        },
+        403,
+      );
+    }
+
+    if (!isFirstUser && !isAllowedEmailDomain(email)) {
+      const domain = process.env.ALLOWED_EMAIL_DOMAIN?.trim().toLowerCase();
+      return jsonResponse(
+        {
+          message: `Solo se permiten correos institucionales @${domain}.`,
+        },
+        403,
+      );
+    }
+
+    const { rows: otpRows } = await db.query<{
+      challenge_id: string;
+      email: string;
+      salt: string;
+      code_hmac: string;
+      attempts: number;
+      max_attempts: number;
+    }>(
+      `SELECT challenge_id, email, salt, code_hmac, attempts, max_attempts
+       FROM public.register_otps
+       WHERE challenge_id = $1
+         AND email = $2
+         AND consumed_at IS NULL
+         AND expires_at > now()
+       LIMIT 1`,
+      [challengeId, email],
+    );
+
+    const otp = otpRows[0];
+    if (!otp) {
       return jsonResponse(
         {
           message: "El código de verificación ha expirado. Solicita uno nuevo.",
         },
+        400,
+      );
+    }
+
+    if (otp.attempts >= otp.max_attempts) {
+      return jsonResponse(
+        {
+          message:
+            "Demasiados intentos fallidos con este código. Solicita uno nuevo.",
+        },
+        429,
+      );
+    }
+
+    const expectedHmac = computeOtpHmac(email, otp.salt, code);
+    const expectedBuf = Buffer.from(expectedHmac, "hex");
+    const actualBuf = Buffer.from(otp.code_hmac, "hex");
+    const isMatch =
+      expectedBuf.length === actualBuf.length &&
+      timingSafeEqual(expectedBuf, actualBuf);
+
+    if (!isMatch) {
+      await db.query(
+        `UPDATE public.register_otps SET attempts = attempts + 1 WHERE challenge_id = $1`,
+        [challengeId],
+      );
+      return jsonResponse(
+        { message: "El código de verificación es incorrecto." },
         400,
       );
     }
@@ -388,48 +511,100 @@ export async function handleAuthRoute(
     );
     if (existing[0]) {
       return jsonResponse(
-        { message: "Ya existe una cuenta registrada con este correo." },
-        409,
+        { message: "No se pudo completar el registro con este correo." },
+        400,
       );
     }
 
-    const { rows: countRows } = await db.query<{ count: number }>(
-      "SELECT count(id)::int AS count FROM public.sales",
-    );
-    const isAdmin =
-      (countRows[0]?.count ?? 0) === 0 ||
-      email === "sebastianbarriosbarrios@gmail.com";
+    const passwordHash = await hashPasswordAsync(password);
+    const client = await db.connect();
+    let userId: string;
+    let createdSale: SessionSale;
+    try {
+      await client.query("BEGIN");
+      const consumed = await client.query(
+        `UPDATE public.register_otps
+         SET consumed_at = now()
+         WHERE challenge_id = $1 AND consumed_at IS NULL AND expires_at > now()
+         RETURNING challenge_id`,
+        [challengeId],
+      );
+      if ((consumed.rowCount ?? 0) === 0) {
+        await client.query("ROLLBACK");
+        return jsonResponse(
+          {
+            message:
+              "El código de verificación ya fue usado o expiró. Solicita uno nuevo.",
+          },
+          400,
+        );
+      }
 
-    const passwordHash = hashPassword(password);
-    const { rows: userRows } = await db.query<{ id: string }>(
-      `INSERT INTO public.auth_users (email, password_hash)
-       VALUES ($1, $2)
-       RETURNING id`,
-      [email, passwordHash],
-    );
-    const userId = userRows[0].id;
+      const { rows: countInTx } = await client.query<{ count: number }>(
+        "SELECT count(id)::int AS count FROM public.sales",
+      );
+      const isAdmin = (countInTx[0]?.count ?? 0) === 0;
 
-    const { rows: saleRows } = await db.query<SessionSale>(
-      `INSERT INTO public.sales (first_name, last_name, email, user_id, administrator, disabled)
-       VALUES ($1, $2, $3, $4, $5, false)
-       RETURNING id, user_id, email, first_name, last_name, administrator, disabled, avatar, secondary_emails`,
-      [first_name, last_name, email, userId, isAdmin],
-    );
+      const { rows: userRows } = await client.query<{ id: string }>(
+        `INSERT INTO public.auth_users (email, password_hash)
+         VALUES ($1, $2)
+         RETURNING id`,
+        [email, passwordHash],
+      );
+      userId = userRows[0].id;
+
+      const { rows: saleRows } = await client.query<SessionSale>(
+        `INSERT INTO public.sales (first_name, last_name, email, user_id, administrator, disabled)
+         VALUES ($1, $2, $3, $4, $5, false)
+         RETURNING id, user_id, email, first_name, last_name, administrator, disabled, avatar, secondary_emails`,
+        [first_name, last_name, email, userId, isAdmin],
+      );
+      createdSale = saleRows[0];
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
 
     const cookie = await createSessionCookie(userId, req);
-    return jsonResponse({ id: userId, email, sale: saleRows[0] }, 201, {
+    return jsonResponse({ id: userId, email, sale: createdSale }, 201, {
       "Set-Cookie": cookie,
     });
   }
 
   // POST /api/auth/login
   if (subpath === "/login" && req.method === "POST") {
-    const body = (await req.json()) as { email?: string; password?: string };
-    const email = body.email?.trim().toLowerCase();
-    const password = body.password;
+    const ip = getClientIp(req);
+    const ipLimit = await checkDistributedRateLimit(
+      db,
+      `login_ip:${ip}`,
+      20,
+      900,
+    );
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
+    const body = await parseJsonBody<{ email?: string; password?: string }>(
+      req,
+    );
+    const email = body?.email?.trim().toLowerCase();
+    const password = body?.password;
 
     if (!email || !password) {
       return jsonResponse({ message: "Email and password are required" }, 400);
+    }
+
+    const emailLimit = await checkDistributedRateLimit(
+      db,
+      `login_email:${email}`,
+      10,
+      900,
+    );
+    if (!emailLimit.allowed) {
+      return rateLimitExceededResponse(emailLimit.retryAfterSeconds);
     }
 
     const { rows } = await db.query<{
@@ -449,7 +624,7 @@ export async function handleAuthRoute(
     if (
       !user ||
       !user.password_hash ||
-      !verifyPassword(password, user.password_hash)
+      !(await verifyPasswordAsync(password, user.password_hash))
     ) {
       return jsonResponse({ message: "Invalid email or password" }, 401);
     }
@@ -470,8 +645,19 @@ export async function handleAuthRoute(
 
   // POST /api/auth/forgot-password
   if (subpath === "/forgot-password" && req.method === "POST") {
-    const body = (await req.json()) as { email?: string };
-    const email = body.email?.trim().toLowerCase();
+    const ip = getClientIp(req);
+    const ipLimit = await checkDistributedRateLimit(
+      db,
+      `forgot_ip:${ip}`,
+      10,
+      900,
+    );
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
+    const body = await parseJsonBody<{ email?: string }>(req);
+    const email = body?.email?.trim().toLowerCase();
     if (!email) {
       return jsonResponse({ message: "Email is required" }, 400);
     }
@@ -492,10 +678,10 @@ export async function handleAuthRoute(
       if (isEmailConfigured()) {
         await sendEmail({
           to: email,
-          subject: "Restablecer contraseña - Atomic CRM",
+          subject: "Restablecer contraseña - CRM Edu",
           html: `<p>Haz clic en el siguiente enlace para definir tu nueva contraseña (válido por 1 hora):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
         }).catch((err) => console.error("Password reset email error:", err));
-      } else {
+      } else if (!isProd) {
         console.warn(`[Auth] Password reset link for ${email}: ${resetUrl}`);
       }
     }
@@ -506,9 +692,22 @@ export async function handleAuthRoute(
 
   // POST /api/auth/set-password
   if (subpath === "/set-password" && req.method === "POST") {
-    const body = (await req.json()) as { token?: string; password?: string };
-    const token = body.token?.trim();
-    const password = body.password;
+    const ip = getClientIp(req);
+    const ipLimit = await checkDistributedRateLimit(
+      db,
+      `set_pwd_ip:${ip}`,
+      15,
+      900,
+    );
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
+    const body = await parseJsonBody<{ token?: string; password?: string }>(
+      req,
+    );
+    const token = body?.token?.trim();
+    const password = body?.password;
 
     if (!token || !password || password.length < 6) {
       return jsonResponse(
@@ -530,7 +729,7 @@ export async function handleAuthRoute(
       return jsonResponse({ message: "Invalid or expired reset token" }, 400);
     }
 
-    const passwordHash = hashPassword(password);
+    const passwordHash = await hashPasswordAsync(password);
     await db.query(
       `UPDATE public.auth_users
        SET password_hash = $1, reset_token_hash = NULL, reset_expires_at = NULL, updated_at = now()
@@ -635,6 +834,7 @@ export async function handleAuthRoute(
             grant_type: "authorization_code",
             scope: "openid profile email",
           }),
+          signal: AbortSignal.timeout(10_000),
         },
       );
 

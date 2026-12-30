@@ -1,9 +1,12 @@
 import { createHash, createHmac } from "node:crypto";
 
+export const PUSHER_PRIVATE_CHANNEL = "private-crm-edu";
+
 export function getPusherPublicConfig(): {
   enabled: boolean;
   key: string | null;
   cluster: string | null;
+  channel: string;
 } {
   const appId = process.env.PUSHER_APP_ID?.trim();
   const key = process.env.PUSHER_KEY?.trim();
@@ -11,10 +14,30 @@ export function getPusherPublicConfig(): {
   const cluster = process.env.PUSHER_CLUSTER?.trim();
 
   if (!appId || !key || !secret || !cluster) {
-    return { enabled: false, key: null, cluster: null };
+    return {
+      enabled: false,
+      key: null,
+      cluster: null,
+      channel: PUSHER_PRIVATE_CHANNEL,
+    };
   }
 
-  return { enabled: true, key, cluster };
+  return { enabled: true, key, cluster, channel: PUSHER_PRIVATE_CHANNEL };
+}
+
+export function signPusherChannelAuth(
+  socketId: string,
+  channelName: string,
+): string | null {
+  const key = process.env.PUSHER_KEY?.trim();
+  const secret = process.env.PUSHER_SECRET?.trim();
+  if (!key || !secret) return null;
+
+  const stringToSign = `${socketId}:${channelName}`;
+  const signature = createHmac("sha256", secret)
+    .update(stringToSign, "utf8")
+    .digest("hex");
+  return `${key}:${signature}`;
 }
 
 export async function triggerPusherEvent(
@@ -52,6 +75,7 @@ export async function triggerPusherEvent(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
+      signal: AbortSignal.timeout(2_500),
     });
     if (!res.ok) {
       console.warn("[Pusher Trigger Failed]", res.status, await res.text());

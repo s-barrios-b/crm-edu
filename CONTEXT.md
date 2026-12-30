@@ -3,29 +3,34 @@
 Bitácora operativa para retomar el trabajo rápidamente: estado actual, dónde quedamos, bloqueos y próximo paso.
 
 **Última actualización:** 2026-12-30  
-**Rama activa:** `main` (`8fddff8a`)  
+**Rama activa:** `dev` (`788e8cc1`, 12 commits adelante de `origin/dev`, con **48 archivos modificados y 2 nuevos sin commit**)  
 **Producción:** `https://crm-edu-maest-doct.vercel.app/`
 
 ---
 
 ## Dónde quedamos
 
-- **Plan de integración de Drizzle ORM (2026-12-30):** Se diseñó y revisó con `/egm-review-loop` un plan incremental (*Strangler Fig* en 4 olas sobre el `Pool` existente de Neon) incorporado en [docs/SDD.md](./docs/SDD.md) (§10) y [docs/ROADMAP.md](./docs/ROADMAP.md) (Fase 2.6).
-- **Tablas y matrices estilo Excel (2026-12-30):** Se portaron desde `bektrack` el motor de ordenamiento múltiple (`src/lib/tableSort.ts`), exportación segura (`src/lib/safeExcelText.ts`) y autofiltros por columna (`ExcelColumnFilter.tsx`) en `ContactListContent` y `ConsolidatedReportsPage`.
-- **Auditoría técnica integral (2026-12-30):** Se completó una revisión estática de Frontend, Backend, integración FE↔BE y diseño UI (`soft-institutional-ui`, `mobile-native`, `emil-design-eng`, `impeccable`, `break-ui`). Los hallazgos y el plan priorizado fueron incorporados en [docs/ROADMAP.md](./docs/ROADMAP.md) y [docs/SDD.md](./docs/SDD.md).
-- **UI institucional suave (`a46afe9b`, `8fddff8a`):** Se reemplazaron los `<select>` nativos por componentes de selección suaves en correos (`ContactEmailDialog`), embudo (`ContactPipelineSection`), WhatsApp (`ContactWhatsAppDialog`), encabezado (`Header`), formulario público (`PublicLeadFormPage`), reportes consolidados (`ConsolidatedReportsPage`) y plantillas de correo (`EmailTemplatesManager`).
-- **Protección de periodos cerrados (`bedbb6b9`):** Se implementó `server/periodGuard.ts` para bloquear escrituras en periodos cerrados desde el backend y habilitar modo solo lectura en el frontend para gestores.
-- **Sugerencias de tareas por etapa (`bedbb6b9`):** `src/components/atomic-crm/tasks/nextStepSuggestions.ts` sugiere la próxima acción según la etapa del contacto (ej. *"Realizar Contacto"*).
-- **Tiempo real y página de Changelog (`686f8b6f`, `8a39acb3`):** Pusher Channels (`mt1`) con `BroadcastChannel`, gestión de periodos (`/periods`) y `ChangelogPage.tsx` que renderiza `CHANGELOG.md`.
-- **Infraestructura:** 1 sola Serverless Function en Vercel (`api/index.ts` → `server/router.ts`), Neon PostgreSQL *pooled* y Cloudflare R2 con límite estricto de 9 GB.
+- **Drift Report integrado en documentación (2026-12-30):** Se contrastó `README.md`, `CONTEXT.md`, `docs/PRD.md`, `docs/ROADMAP.md` y `docs/SDD.md` contra el estado real del código (incluidos los cambios aún sin commit de Fase 2.5). Se marcaron tareas completadas y se aislaron las brechas pendientes.
+- **Remediación Fase 2.5 aplicada en el árbol de trabajo (sin commit aún):**
+  - **Seguridad crítica (P1) cerrada:** `sales` removido de `WRITABLE_RESOURCES` (`server/queryBuilder.ts`); OTP persistido en `public.register_otps` con HMAC-SHA256 + sal, TTL 10 min, máx. 5 intentos y consumo atómico (`server/auth.ts`, `neon/schema.sql`); backdoor admin eliminado, `/api/auth/signup` retirado (`410`) y auto-registro cerrado por defecto (`PUBLIC_SIGNUP_ENABLED=true` + `ALLOWED_EMAIL_DOMAIN`). Tests en `server/security.test.ts`.
+  - **Seguridad alta (P2) cerrada:** IDOR en `DELETE /api/storage/*` (`sales_id`/admin + verificación de referencias); `getCanonicalBaseUrl` + validación CSRF (`Origin`/`Sec-Fetch-Site`) en `server/router.ts` + headers/CSP en `vercel.json`; `PeriodGuard` extendido a lecturas (`contacts`, `contact_notes`, `deal_notes`, `tasks`, `activity_log`, `getOne`, `getMany`, `global-search`, `reports/summary`, `checklist`, `audit`, `sync/events`); Pusher migrado a canal privado `private-crm-edu` con `POST /api/pusher/auth` y backoff exponencial; rate limiting distribuido en `public.auth_rate_limits` + `scrypt` asíncrono (`server/security.ts`, `server/auth.ts`).
+  - **Estabilidad, móvil y RBAC (P2) cerrados:** Sesión multi-pestaña corregida con TTL de 5 min y `try/catch` (`authProvider.ts`); `RichEmailEditor` preserva contenido al alternar HTML↔Visual; Kanban inmutable con reversión y RPC transaccional `POST /api/rpc/reorder-deals`; `MobileLayout` con `PeriodProvider` + `useRealtimeSync`; `viewport-fit=cover`, `theme-color` claro/oscuro y `calc()`/safe-area corregido en `MobileNavigation.tsx`; `<CanAccess ... accessDenied>` en `SettingsPage.tsx` y `PeriodsPage.tsx`.
+  - **Endurecimiento medio/bajo aplicado parcialmente:** Transacciones `BEGIN`/`COMMIT` en `auth_users+sales`, `deletion_requests`, `periods.is_default`, `/api/public/leads` (`zod` + `deals.period`); índices `BE-15` y `uq_periods_single_default` en `neon/schema.sql`; vectorización en `periodGuard.ts` (`updateMany`) y `storage.ts` (`unnest`); `AbortSignal.timeout` en integraciones; `sanitizeServerEmailHtml`, CSV seguro (`safeExcelText`), errores `500`/`502` genéricos; `neonQueuedFetch` en la mayoría de componentes; `Dashboard.tsx`, `DealsChart.tsx` y `ConsolidatedReportsPage.tsx` sincronizados con `usePeriodContext()`; `button.tsx`, `sheet.tsx`, `DealCard.tsx`, `ContactChecklistPanel.tsx`, `Header.tsx`, `SignupPage.tsx`, `src/index.css` (`prefers-reduced-motion`, `pointer: coarse` 16px, tap highlight) y `vite.config.ts` (`sourcemap: "hidden"`).
+- **Plan de integración de Drizzle ORM (2026-12-30):** Diseño aprobado en [docs/SDD.md](./docs/SDD.md) (§10) y [docs/ROADMAP.md](./docs/ROADMAP.md) (Fase 2.6). *Ola 0 ya cubierta en el working tree (`server/security.ts` + `server/security.test.ts`); Olas 1–4 sin iniciar (no hay paquetes `drizzle-*`, `drizzle.config.ts` ni `server/db/`).*
+- **Tablas y matrices estilo Excel (2026-12-30):** `src/lib/tableSort.ts`, `src/lib/safeExcelText.ts` y `ExcelColumnFilter.tsx` integrados en `ContactListContent.tsx` y `ConsolidatedReportsPage.tsx`.
+- **UI institucional suave (`a46afe9b`, `8fddff8a`) y base previa (`bedbb6b9`, `686f8b6f`, `8a39acb3`):** Selects suaves, `server/periodGuard.ts`, `nextStepSuggestions.ts`, Pusher + `BroadcastChannel` y `ChangelogPage.tsx`.
 
-## Bloqueos / Pendientes por definir
+## Bloqueos / Pendientes Reales (Drift Activo)
 
-- **Hallazgos críticos de seguridad (Prioridad 1 — bloqueantes para exposición pública):**
-  1. Escalación a administrador vía `POST/PATCH /api/data/sales` (`server/queryBuilder.ts:177`, `server/routes/dataRoutes.ts:452-662`).
-  2. Bypass offline de verificación OTP por exposición de `codeHash` SHA-256 sin sal en el JWT (`server/auth.ts:272-286`).
-  3. Correo de administrador fijo en código y auto-registro público sin validación de `ALLOWED_EMAIL_DOMAIN` (`server/auth.ts:386-389`).
-- **Riesgos altos de seguridad y UX identificados:** IDOR de visibilidad por periodo en lecturas (`getOne`/`getMany`/`list`/`global-search`/`reports`/`checklist`/`audit`/`sync`), borrado arbitrario en R2 (`DELETE /api/storage/*`), Host Header Injection, ausencia de rate limiting y CSRF/headers HTTP, canal Pusher `crm-edu` público, cierre de sesión global al abrir nueva pestaña (`authProvider.ts:58-77`), pérdida de contenido en `RichEmailEditor`, `MobileLayout` sin `PeriodProvider`/`useRealtimeSync`, `calc()` inválido y safe-area roto en `MobileNavigation.tsx:46-65`, Kanban sin reversión y `<CanAccess>` incompleto en `SettingsPage`/`PeriodsPage`.
+- **Operación y migración pendiente:**
+  1. Los **48 archivos modificados + 2 untracked (`server/security.ts`, `server/security.test.ts`)** aún no están commiteados ni verificados manualmente en `dev`.
+  2. Las adiciones en `neon/schema.sql` (`register_otps`, `auth_rate_limits`, índices `BE-15`, `uq_periods_single_default`) deben aplicarse en Neon.
+- **Brechas de código aún pendientes (Fase 2.5 — P3/P4):**
+  - **Backend / Rendimiento:** Agregaciones de `reports/summary` siguen en JS; `isEntityReadableBySale` en `global-search` y `sync/events` ejecuta 1 consulta por fila (`Promise.all`); limpieza R2 en lote para `applicant_checklist`; mover `faker`/`@types/faker` a `devDependencies`.
+  - **Frontend / UI:** 4 componentes aún usan `fetch()` directo fuera de `neonQueuedFetch` (`EmailTemplatesManager.tsx`, `ContactEmailDialog.tsx`, `DeletionRequestsPage.tsx`, `PublicLeadFormPage.tsx`); primitivos `select.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `dialog.tsx` e `input.tsx` siguen con `rounded-md`/`rounded-sm` y `focus-visible:ring-3`; `EmailTemplatesManager.tsx` carece de confirmación de borrado, `aria-label` y `htmlFor`; desinstalar `@fontsource-variable/inter` de `package.json`; reforzar validación cliente en `SetPasswordPage`/`ForgotPasswordPage`; estabilizar invocaciones por defecto de providers en `CRM.tsx`; widgets `HotContacts`, `TasksList` y `DashboardActivityLog` no filtran por `selectedPeriod`.
+- **Drift documental:**
+  - `CHANGELOG.md` **no existe en disco** (y está en `.gitignore`), por lo que `ChangelogPage.tsx` solo muestra `# Historial de Cambios`.
+  - `docs/SDD.md` existe localmente pero está ignorado en `.gitignore`.
 - **Definición funcional pendiente** (no bloquean la operación actual):
   1. Redacción y aprobación final de las plantillas de correo por etapa.
   2. Alcance de telemetría para WhatsApp y envío de correos personalizados a múltiples destinatarios.
@@ -34,6 +39,6 @@ Bitácora operativa para retomar el trabajo rápidamente: estado actual, dónde 
 
 ## Próximo paso
 
-1. Ejecutar las correcciones **Críticas** de seguridad (Fase 2.5 en [docs/ROADMAP.md](./docs/ROADMAP.md)): cerrar escritura en `/api/data/sales`, mover validación OTP al servidor y eliminar backdoor/auto-registro abierto.
-2. Resolver los hallazgos **Altos** de Backend y Frontend (IDOR de periodo/R2, Pusher privado, sesión multi-pestaña, `RichEmailEditor`, `MobileLayout`/`MobileNavigation`, Kanban y `<CanAccess>`).
-3. Sincronizar el filtro de **Periodo global** en Dashboard y Reportes y definir el contenido oficial de las plantillas de correo por etapa (Fase 3).
+1. Ejecutar verificación manual sobre los cambios sin commit de Fase 2.5 (tests, typecheck, lint, build) y aplicar el nuevo SQL de `neon/schema.sql` en Neon.
+2. Cerrar los ítems pendientes de P3/P4 en [docs/ROADMAP.md](./docs/ROADMAP.md) (en especial `reports/summary` en SQL, `fetch()` → `neonQueuedFetch`, primitivos `src/components/ui/` y confirmación/ARIA en `EmailTemplatesManager.tsx`).
+3. Iniciar **Ola 1** de Drizzle ORM (Fase 2.6) reflejando `register_otps`, `auth_rate_limits` e índices `BE-15` ya creados, y completar el contenido oficial de plantillas de correo por etapa (Fase 3).

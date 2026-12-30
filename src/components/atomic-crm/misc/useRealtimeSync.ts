@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useGetIdentity, useNotify, useRefresh } from "ra-core";
 import { useCallback, useEffect, useRef } from "react";
+import { neonQueuedFetch } from "../providers/neon/requestQueue";
 
 interface SyncEvent {
   id?: number;
@@ -119,6 +120,16 @@ export function useRealtimeSync(enabled = true) {
     let ws: WebSocket | null = null;
     let reconnectTimer: number | null = null;
     let pingTimer: number | null = null;
+    let reconnectAttempt = 0;
+
+    const scheduleReconnect = () => {
+      if (cancelled) return;
+      const delay = Math.min(30_000, 3_000 * Math.pow(2, reconnectAttempt));
+      reconnectAttempt = Math.min(reconnectAttempt + 1, 5);
+      reconnectTimer = window.setTimeout(() => {
+        void connectPusher();
+      }, delay);
+    };
 
     if (typeof BroadcastChannel !== "undefined") {
       bcRef.current = new BroadcastChannel("crm_edu_sync");
@@ -131,7 +142,7 @@ export function useRealtimeSync(enabled = true) {
 
     const connectPusher = async () => {
       try {
-        const cfgRes = await fetch("/api/sync/config", {
+        const cfgRes = await neonQueuedFetch("/api/sync/config", {
           credentials: "include",
         });
         if (!cfgRes.ok || cancelled) return;
@@ -139,8 +150,10 @@ export function useRealtimeSync(enabled = true) {
           enabled?: boolean;
           key?: string;
           cluster?: string;
+          channel?: string;
         };
         if (!cfg.enabled || !cfg.key || !cfg.cluster || cancelled) return;
+        const channelName = cfg.channel || "private-crm-edu";
 
         const wsUrl = `wss://ws-${cfg.cluster}.pusher.com/app/${cfg.key}?protocol=7&client=js&version=8.4.0&flash=false`;
         ws = new WebSocket(wsUrl);
@@ -154,12 +167,44 @@ export function useRealtimeSync(enabled = true) {
             };
 
             if (payload.event === "pusher:connection_established") {
-              ws?.send(
-                JSON.stringify({
-                  event: "pusher:subscribe",
-                  data: { channel: "crm-edu" },
-                }),
-              );
+              reconnectAttempt = 0;
+              const connData =
+                typeof payload.data === "string"
+                  ? (JSON.parse(payload.data) as { socket_id?: string })
+                  : (payload.data as { socket_id?: string } | undefined);
+              const socketId = connData?.socket_id;
+
+              const subscribe = async () => {
+                if (channelName.startsWith("private-") && socketId) {
+                  const authRes = await neonQueuedFetch("/api/pusher/auth", {
+                    method: "POST",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      socket_id: socketId,
+                      channel_name: channelName,
+                    }),
+                  });
+                  if (!authRes.ok || cancelled) return;
+                  const authJson = (await authRes.json()) as { auth?: string };
+                  if (!authJson.auth || cancelled) return;
+                  ws?.send(
+                    JSON.stringify({
+                      event: "pusher:subscribe",
+                      data: { channel: channelName, auth: authJson.auth },
+                    }),
+                  );
+                } else {
+                  ws?.send(
+                    JSON.stringify({
+                      event: "pusher:subscribe",
+                      data: { channel: channelName },
+                    }),
+                  );
+                }
+              };
+              void subscribe();
+
               if (pingTimer) window.clearInterval(pingTimer);
               pingTimer = window.setInterval(() => {
                 if (ws?.readyState === WebSocket.OPEN) {
@@ -184,18 +229,10 @@ export function useRealtimeSync(enabled = true) {
             window.clearInterval(pingTimer);
             pingTimer = null;
           }
-          if (!cancelled) {
-            reconnectTimer = window.setTimeout(() => {
-              void connectPusher();
-            }, 3000);
-          }
+          scheduleReconnect();
         };
       } catch {
-        if (!cancelled) {
-          reconnectTimer = window.setTimeout(() => {
-            void connectPusher();
-          }, 5000);
-        }
+        scheduleReconnect();
       }
     };
 

@@ -79,6 +79,10 @@ export const PublicLeadFormPage = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    if (!programaPosgrado.trim()) {
+      setErrorMessage("Selecciona un programa de interés antes de enviar.");
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -123,7 +127,7 @@ export const PublicLeadFormPage = () => {
     setEmail("");
     setPhone("");
     setProgramaPosgrado("");
-    setCohorte("");
+    setCohorte(options.cohortes[0] || "");
     setNotes("");
     setWebsite("");
     setErrorMessage(null);
@@ -131,7 +135,7 @@ export const PublicLeadFormPage = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-background">
+    <div className="min-h-dvh flex bg-background">
       <div className="container relative grid flex-col items-center justify-center sm:max-w-none lg:grid-cols-12 lg:px-0">
         <div className="relative hidden h-full flex-col justify-between p-12 text-white lg:col-span-5 lg:flex overflow-hidden">
           <div className="absolute inset-0 bg-cuc-gradient" />

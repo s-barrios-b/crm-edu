@@ -72,15 +72,18 @@ export const DealCardContent = ({
     >
       <RecordContextProvider value={deal}>
         <Card
-          className={`py-3 transition-all duration-200 ${
+          className={`py-3 transition-shadow duration-150 ease-out motion-reduce:transition-none ${
             snapshot?.isDragging
-              ? "opacity-90 transform rotate-1 shadow-lg"
+              ? "opacity-90 shadow-lg"
               : "shadow-sm hover:shadow-md"
           }`}
         >
-          <CardContent className="px-3 flex flex-col">
-            <div className="flex-1 flex">
-              <p className="flex-1 text-sm font-medium mb-2">
+          <CardContent className="px-3 flex flex-col min-w-0">
+            <div className="flex-1 flex items-start gap-2 min-w-0">
+              <p
+                className="flex-1 min-w-0 line-clamp-2 text-sm font-medium mb-2"
+                title={deal.name}
+              >
                 <ReferenceField
                   source="company_id"
                   reference="companies"
@@ -89,16 +92,23 @@ export const DealCardContent = ({
                 {deal.company_id != null && " - "}
                 {deal.name}
               </p>
-              <ReferenceField
-                source="company_id"
-                reference="companies"
-                link={false}
-              >
-                <CompanyAvatar width={20} height={20} />
-              </ReferenceField>
+              <div className="shrink-0">
+                <ReferenceField
+                  source="company_id"
+                  reference="companies"
+                  link={false}
+                >
+                  <CompanyAvatar width={20} height={20} />
+                </ReferenceField>
+              </div>
             </div>
             {subtitle ? (
-              <p className="text-xs text-muted-foreground">{subtitle}</p>
+              <p
+                className="text-xs text-muted-foreground truncate"
+                title={subtitle}
+              >
+                {subtitle}
+              </p>
             ) : null}
           </CardContent>
         </Card>

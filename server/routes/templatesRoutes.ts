@@ -1,6 +1,7 @@
 import type { Pool } from "@neondatabase/serverless";
 import { recordAuditLog } from "../audit.js";
 import { jsonResponse, type SessionSale } from "../auth.js";
+import { sanitizeServerEmailHtml } from "../security.js";
 
 export async function handleTemplatesRoute(
   req: Request,
@@ -49,7 +50,7 @@ export async function handleTemplatesRoute(
     const name = body.name?.trim();
     const stage = body.stage?.trim() || null;
     const subject = body.subject?.trim();
-    const bodyHtml = body.body_html?.trim();
+    const bodyHtml = sanitizeServerEmailHtml(body.body_html?.trim() || "");
 
     if (!name || !subject || !bodyHtml) {
       return jsonResponse(
@@ -119,7 +120,10 @@ export async function handleTemplatesRoute(
     const nextStage =
       body.stage !== undefined ? body.stage?.trim() || null : tpl.stage;
     const nextSubject = body.subject?.trim() || tpl.subject;
-    const nextBody = body.body_html?.trim() || tpl.body_html;
+    const nextBody =
+      body.body_html !== undefined
+        ? sanitizeServerEmailHtml(body.body_html.trim()) || tpl.body_html
+        : tpl.body_html;
     const nextShared =
       currentSale.administrator && body.is_shared !== undefined
         ? Boolean(body.is_shared)

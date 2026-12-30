@@ -179,7 +179,6 @@ export const WRITABLE_RESOURCES = new Set<string>([
   "contact_notes",
   "deals",
   "deal_notes",
-  "sales",
   "tags",
   "tasks",
   "configuration",

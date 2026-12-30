@@ -13,8 +13,9 @@ CRM educativo para la gestión de admisiones y seguimiento de posgrados (**Maest
   - Correo enriquecido sanitizado (`DOMPurify`), plantillas por etapa y firma editable sobre Gmail SMTP / Resend.
   - Agendamiento de reuniones con **Cal.com API v2** desde la ficha de contacto.
   - Diálogo de **WhatsApp** para seguimiento directo.
-- **Tiempo real con Pusher (`mt1`):** Sincronización instantánea vía WebSocket nativo y `BroadcastChannel` sin *polling* constante.
-- **Consolidado y reportes:** Vistas guardadas, gráficas Nivo y alertas SLA por cron (`GET /api/cron/sla-alerts`).
+- **Tiempo real con Pusher (`mt1`):** Sincronización instantánea vía WebSocket autenticado en canal privado (`private-crm-edu` + `POST /api/pusher/auth`) y `BroadcastChannel` sin *polling* constante.
+- **Consolidado y reportes:** Vistas guardadas (con filtro de periodo), gráficas Nivo, ordenamiento/autofiltros tipo Excel y alertas SLA por cron (`GET /api/cron/sla-alerts`).
+- **Seguridad endurecida:** Protección CSRF por origen, headers HTTP/CSP en `vercel.json`, rate limiting distribuido en PostgreSQL (`public.auth_rate_limits`), OTP en servidor (`public.register_otps`), `crypto.scrypt` asíncrono y sanitización HTML en servidor (`server/security.ts`).
 - **Interfaz institucional suave:** Componentes de selección y formularios estandarizados en español según `.agents/skills/soft-institutional-ui/SKILL.md`.
 
 ## Requisitos previos
@@ -69,7 +70,7 @@ CRM educativo para la gestión de admisiones y seguimiento de posgrados (**Maest
 ## Documentación
 
 - [CONTEXT.md](./CONTEXT.md) — Bitácora viva: estado actual, dónde quedamos, bloqueos y próximo paso.
-- [CHANGELOG.md](./CHANGELOG.md) — Historial corto de cambios terminados.
 - [docs/PRD.md](./docs/PRD.md) — Requerimientos, casos de uso y alcance del producto.
-- [docs/SDD.md](./docs/SDD.md) — Arquitectura y diseño técnico detallado.
 - [docs/ROADMAP.md](./docs/ROADMAP.md) — Fases y tareas grandes hacia adelante.
+- `docs/SDD.md` — Arquitectura y diseño técnico detallado *(archivo local ignorado por `.gitignore`)*.
+- `CHANGELOG.md` — Referenciado por `ChangelogPage.tsx` *(actualmente ausente e ignorado por `.gitignore`; la página muestra un encabezado por defecto)*.

@@ -237,6 +237,7 @@ export async function uploadObjectToR2(
     method: "PUT",
     headers: signed.headers,
     body: Buffer.from(body),
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!res.ok) {
@@ -266,6 +267,7 @@ export async function getObjectFromR2(key: string): Promise<Response> {
   return fetch(signed.url, {
     method: "GET",
     headers: signed.headers,
+    signal: AbortSignal.timeout(15_000),
   });
 }
 
@@ -284,6 +286,7 @@ export async function deleteObjectFromR2(key: string): Promise<void> {
   const res = await fetch(signed.url, {
     method: "DELETE",
     headers: signed.headers,
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!res.ok && res.status !== 404) {
@@ -361,6 +364,7 @@ export async function listR2BucketObjects(): Promise<
     const res = await fetch(signed.url, {
       method: "GET",
       headers: signed.headers,
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
@@ -402,14 +406,14 @@ export async function syncStorageObjectsFromR2(
         "DELETE FROM public.storage_objects WHERE NOT (key = ANY($1::text[]))",
         [r2Keys],
       );
-      for (const obj of r2Objects) {
-        await client.query(
-          `INSERT INTO public.storage_objects (key, size_bytes)
-           VALUES ($1, $2)
-           ON CONFLICT (key) DO UPDATE SET size_bytes = EXCLUDED.size_bytes`,
-          [obj.key, obj.sizeBytes],
-        );
-      }
+      const r2Sizes = r2Objects.map((o) => o.sizeBytes);
+      await client.query(
+        `INSERT INTO public.storage_objects (key, size_bytes)
+         SELECT k, s
+         FROM unnest($1::text[], $2::bigint[]) AS t(k, s)
+         ON CONFLICT (key) DO UPDATE SET size_bytes = EXCLUDED.size_bytes`,
+        [r2Keys, r2Sizes],
+      );
     }
 
     const { rows } = await client.query<{

@@ -123,7 +123,7 @@ export const LoginPage = (props: { redirectTo?: string }) => {
   };
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-dvh flex">
       <div className="relative grid w-full lg:grid-cols-2">
         <div className="relative hidden h-full flex-col justify-between p-12 text-white dark:border-r lg:flex overflow-hidden">
           <div className="absolute inset-0 bg-cuc-gradient" />

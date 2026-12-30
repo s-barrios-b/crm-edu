@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { EmailTemplatesManager } from "./EmailTemplatesManager";
 import { CanAccess, useNotify } from "ra-core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,8 +42,10 @@ import {
 } from "@/lib/tableSort";
 import type { CustomFieldDefinition } from "../misc/CustomFieldsInputs";
 import { ExcelColumnFilter } from "../misc/ExcelColumnFilter";
+import { neonQueuedFetch } from "../providers/neon/requestQueue";
 import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
+import { usePeriodContext } from "../root/PeriodContext";
 
 const numberFormatter = new Intl.NumberFormat("es-CO");
 
@@ -60,6 +62,7 @@ interface SavedViewRow {
     to?: string;
     salesId?: string;
     stage?: string;
+    period?: string;
     fieldKey?: string;
     fieldValue?: string;
   };
@@ -115,13 +118,20 @@ export const ConsolidatedReportsPage = () => {
   const notify = useNotify();
   const queryClient = useQueryClient();
   const { dealStages, periods } = useConfigurationContext();
+  const { selectedPeriod } = usePeriodContext();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [salesId, setSalesId] = useState("");
   const [stage, setStage] = useState("");
-  const [period, setPeriod] = useState("");
+  const [period, setPeriod] = useState(() =>
+    selectedPeriod && selectedPeriod !== "all" ? selectedPeriod : "",
+  );
   const [fieldKey, setFieldKey] = useState("");
   const [fieldValue, setFieldValue] = useState("");
+
+  useEffect(() => {
+    setPeriod(selectedPeriod && selectedPeriod !== "all" ? selectedPeriod : "");
+  }, [selectedPeriod]);
   const [selectedViewId, setSelectedViewId] = useState("");
   const [savingViewOpen, setSavingViewOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
@@ -138,7 +148,7 @@ export const ConsolidatedReportsPage = () => {
   const { data: savedViews = [] } = useQuery({
     queryKey: ["saved-views", "reports"],
     queryFn: async () => {
-      const res = await fetch("/api/saved-views?entityType=reports", {
+      const res = await neonQueuedFetch("/api/saved-views?entityType=reports", {
         credentials: "include",
       });
       if (!res.ok) return [] as SavedViewRow[];
@@ -149,14 +159,22 @@ export const ConsolidatedReportsPage = () => {
 
   const saveViewMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/saved-views", {
+      const res = await neonQueuedFetch("/api/saved-views", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: newViewName.trim(),
           entity_type: "reports",
-          filters_json: { from, to, salesId, stage, fieldKey, fieldValue },
+          filters_json: {
+            from,
+            to,
+            salesId,
+            stage,
+            period,
+            fieldKey,
+            fieldValue,
+          },
           is_shared: newViewShared,
         }),
       });
@@ -188,7 +206,7 @@ export const ConsolidatedReportsPage = () => {
 
   const deleteViewMutation = useMutation({
     mutationFn: async (id: number) => {
-      const res = await fetch(`/api/saved-views/${id}`, {
+      const res = await neonQueuedFetch(`/api/saved-views/${id}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -220,6 +238,7 @@ export const ConsolidatedReportsPage = () => {
     setTo(f.to ?? "");
     setSalesId(f.salesId ?? "");
     setStage(f.stage ?? "");
+    if (f.period !== undefined) setPeriod(f.period);
     setFieldKey(f.fieldKey ?? "");
     setFieldValue(f.fieldValue ?? "");
   };
@@ -229,6 +248,7 @@ export const ConsolidatedReportsPage = () => {
     setTo("");
     setSalesId("");
     setStage("");
+    setPeriod("");
     setFieldKey("");
     setFieldValue("");
     setSelectedViewId("");
@@ -258,10 +278,10 @@ export const ConsolidatedReportsPage = () => {
     return sp.toString();
   }, [from, to, salesId, stage, period, fieldKey, fieldValue]);
 
-  const { data, isPending } = useQuery({
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["reports-summary", queryParams],
     queryFn: async () => {
-      const res = await fetch(
+      const res = await neonQueuedFetch(
         `/api/reports/summary${queryParams ? `?${queryParams}` : ""}`,
         { credentials: "include" },
       );
@@ -680,21 +700,33 @@ export const ConsolidatedReportsPage = () => {
             </CardContent>
           </Card>
 
-          {isPending || !data ? (
+          {isPending ? (
             <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
               Calculando métricas consolidadas...
+            </div>
+          ) : isError || !data ? (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <span>No se pudo cargar el consolidado de métricas.</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void refetch()}
+              >
+                Reintentar
+              </Button>
             </div>
           ) : (
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <KpiCard
                   label="Contactos"
-                  value={String(data.totals.contactsCount)}
+                  value={numberFormatter.format(data.totals.contactsCount)}
                 />
                 <KpiCard
                   label="Procesos activos"
-                  value={String(data.totals.dealsCount)}
+                  value={numberFormatter.format(data.totals.dealsCount)}
                 />
                 <KpiCard
                   label="Matriculados"

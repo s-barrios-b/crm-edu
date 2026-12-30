@@ -131,13 +131,13 @@ export const SignupPage = () => {
   };
 
   return (
-    <div className="min-h-screen p-8 flex flex-col">
+    <div className="min-h-dvh p-8 flex flex-col">
       <div className="flex items-center gap-3">
         <img src={darkModeLogo} alt={title} className="[.light_&]:hidden h-7" />
         <img src={lightModeLogo} alt={title} className="[.dark_&]:hidden h-7" />
-        <h1 className="text-xl font-bold tracking-tight text-primary dark:text-foreground">
+        <span className="text-xl font-bold tracking-tight text-primary dark:text-foreground">
           {title}
-        </h1>
+        </span>
       </div>
       <div className="flex-1 flex items-center justify-center py-8">
         <div className="w-full max-w-sm flex flex-col gap-4">

@@ -9,6 +9,7 @@ import {
   type EmailAttachmentInput,
 } from "./mailer.js";
 import { assertContactWritableBySale } from "./periodGuard.js";
+import { sanitizeServerEmailHtml } from "./security.js";
 
 const CAL_API_BASE = "https://api.cal.com/v2";
 
@@ -46,6 +47,7 @@ async function resolveCalEventTypeId(apiKey: string): Promise<number> {
       Authorization: `Bearer ${apiKey}`,
       "cal-api-version": "2024-06-14",
     },
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!res.ok) {
@@ -147,8 +149,7 @@ export async function handleCalRoute(
   currentSale: SessionSale,
 ): Promise<Response> {
   const apiKey = process.env.CAL_API_KEY?.trim();
-  const username =
-    process.env.CAL_USERNAME?.trim() || "sebastian-barrios-barrios";
+  const username = process.env.CAL_USERNAME?.trim() || "";
   const slug = process.env.CAL_EVENT_SLUG?.trim() || "30min";
 
   // GET /api/cal/status
@@ -160,7 +161,7 @@ export async function handleCalRoute(
       resendConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
       username,
       slug,
-      bookingUrl: `https://cal.com/${username}/${slug}`,
+      bookingUrl: username ? `https://cal.com/${username}/${slug}` : "",
     });
   }
 
@@ -212,13 +213,15 @@ export async function handleCalRoute(
         Authorization: `Bearer ${apiKey}`,
         "cal-api-version": "2024-09-04",
       },
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!res.ok) {
-      const errText = await res.text();
+      const errText = await res.text().catch(() => "");
+      console.error("[Cal.com slots error]", res.status, errText);
       return jsonResponse(
         {
-          message: `Error al consultar disponibilidad en Cal.com (${res.status}): ${errText}`,
+          message: "No se pudo consultar la disponibilidad en Cal.com.",
         },
         502,
       );
@@ -295,13 +298,15 @@ export async function handleCalRoute(
         "cal-api-version": "2024-08-13",
       },
       body: JSON.stringify(bookingPayload),
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!res.ok) {
-      const errText = await res.text();
+      const errText = await res.text().catch(() => "");
+      console.error("[Cal.com booking error]", res.status, errText);
       return jsonResponse(
         {
-          message: `Error al crear la reserva en Cal.com (${res.status}): ${errText}`,
+          message: "No se pudo crear la reserva en Cal.com.",
         },
         502,
       );
@@ -414,13 +419,15 @@ export async function handleEmailRoute(
     const subject = body.subject?.trim();
     const message = body.message?.trim();
     const rawHtml =
-      body.html?.trim() ||
+      (body.html?.trim() ? sanitizeServerEmailHtml(body.html.trim()) : "") ||
       (message
         ? `<div style="font-family: Arial, sans-serif; line-height: 1.6;">${escapeHtml(
             message,
           ).replace(/\n/g, "<br/>")}</div>`
         : "");
-    const signatureHtml = body.signatureHtml?.trim();
+    const signatureHtml = body.signatureHtml?.trim()
+      ? sanitizeServerEmailHtml(body.signatureHtml.trim())
+      : "";
     const html = signatureHtml
       ? `${rawHtml}<hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;"/><div style="font-family: Arial, sans-serif; font-size: 13px; color: #4b5563;">${signatureHtml}</div>`
       : rawHtml;
@@ -480,10 +487,10 @@ export async function handleEmailRoute(
         attachments,
       });
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      console.error("[Email Send Error]", err);
       return jsonResponse(
         {
-          message: `Error al enviar correo: ${errMsg}`,
+          message: "No se pudo enviar el correo en este momento.",
         },
         502,
       );
