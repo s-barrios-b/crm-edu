@@ -479,10 +479,17 @@ export const ConsolidatedReportsPage = () => {
                       variant="ghost"
                       className="h-8 px-2 text-destructive"
                       title="Eliminar vista seleccionada"
+                      aria-label="Eliminar vista seleccionada"
                       disabled={deleteViewMutation.isPending}
-                      onClick={() =>
-                        deleteViewMutation.mutate(Number(selectedViewId))
-                      }
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "¿Seguro que deseas eliminar la vista guardada seleccionada?",
+                          )
+                        ) {
+                          deleteViewMutation.mutate(Number(selectedViewId));
+                        }
+                      }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -1410,7 +1417,17 @@ const CustomFieldsManager = () => {
                       <Button
                         size="sm"
                         variant="destructive"
-                        onClick={() => deleteMutation.mutate(f.id)}
+                        aria-label={`Eliminar variable ${f.label}`}
+                        disabled={deleteMutation.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `¿Seguro que deseas eliminar la variable "${f.label}"?`,
+                            )
+                          ) {
+                            deleteMutation.mutate(f.id);
+                          }
+                        }}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

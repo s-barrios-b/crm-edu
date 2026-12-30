@@ -5,7 +5,14 @@ import type {
   LayoutComponent,
 } from "ra-core";
 import { CustomRoutes, localStorageStore, Resource } from "ra-core";
-import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { Route } from "react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -186,14 +193,22 @@ export const CRM = ({
   noteStatuses = defaultNoteStatuses,
   taskTypes = defaultTaskTypes,
   title = defaultTitle,
-  dataProvider = defaultDataProviderBuilder(),
-  authProvider = defaultAuthProviderBuilder(),
+  dataProvider: dataProviderProp,
+  authProvider: authProviderProp,
   i18nProvider = defaulti18nProvider,
   store = defaultStore,
   disableTelemetry: _disableTelemetry = true,
   ...rest
 }: CRMProps) => {
   void _disableTelemetry;
+  const dataProvider = useMemo(
+    () => dataProviderProp ?? defaultDataProviderBuilder(),
+    [dataProviderProp],
+  );
+  const authProvider = useMemo(
+    () => authProviderProp ?? defaultAuthProviderBuilder(),
+    [authProviderProp],
+  );
   // Seed the store with CRM prop values if not already stored
   // (backwards compatibility for prop-based config)
   useEffect(() => {
@@ -284,7 +299,7 @@ const DesktopAdmin = (
     layout?: LayoutComponent;
   },
 ) => {
-  const queryClient = useMemo(
+  const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
@@ -298,7 +313,6 @@ const DesktopAdmin = (
           },
         },
       }),
-    [],
   );
 
   return (
@@ -405,7 +419,7 @@ const MobileAdmin = (
     layout?: LayoutComponent;
   },
 ) => {
-  const queryClient = useMemo(
+  const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
@@ -422,14 +436,11 @@ const MobileAdmin = (
           },
         },
       }),
-    [],
   );
-  const asyncStoragePersister = useMemo(
-    () =>
-      createAsyncStoragePersister({
-        storage: localStorage,
-      }),
-    [],
+  const [asyncStoragePersister] = useState(() =>
+    createAsyncStoragePersister({
+      storage: localStorage,
+    }),
   );
 
   return (

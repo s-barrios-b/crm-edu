@@ -59,7 +59,7 @@ describe("Phase 3: Custom fields & Consolidated metrics report", () => {
     expect(res?.status).toBe(400);
   });
 
-  it("aggregates totals, conversion rate, byStage, bySales, and custom metrics", async () => {
+  it("aggregates totals, conversion rate, byStage, bySales, and custom metrics via SQL", async () => {
     const db = makeFakeDb((sql) => {
       if (sql.includes("FROM public.custom_fields")) {
         return [
@@ -74,43 +74,79 @@ describe("Phase 3: Custom fields & Consolidated metrics report", () => {
             is_metric: true,
             active: true,
           },
-        ];
-      }
-      if (sql.includes("FROM public.contacts c")) {
-        return [
           {
-            id: 10,
-            sales_id: 1,
-            custom_values: { nivel_posgrado: "Maestría" },
-          },
-          {
-            id: 11,
-            sales_id: 1,
-            custom_values: { nivel_posgrado: "Doctorado" },
-          },
-          {
-            id: 12,
-            sales_id: 2,
-            custom_values: { nivel_posgrado: "Maestría" },
+            id: 2,
+            key: "puntaje_entrevista",
+            label: "Puntaje entrevista",
+            entity_type: "deal",
+            field_type: "number",
+            options_json: [],
+            is_base: false,
+            is_metric: true,
+            active: true,
           },
         ];
       }
-      if (sql.includes("FROM public.deals d")) {
+      if (
+        sql.includes("FROM public.contacts c") &&
+        sql.includes("jsonb_each")
+      ) {
         return [
           {
-            id: 20,
-            stage: "matriculado",
-            amount: 15000000,
-            sales_id: 1,
-            custom_values: {},
+            field_key: "nivel_posgrado",
+            raw_val: "Maestría",
+            val_type: "string",
+            cnt: 2,
           },
           {
-            id: 21,
-            stage: "interesado",
-            amount: 12000000,
-            sales_id: 2,
-            custom_values: {},
+            field_key: "nivel_posgrado",
+            raw_val: "Doctorado",
+            val_type: "string",
+            cnt: 1,
           },
+        ];
+      }
+      if (sql.includes("FROM public.deals d") && sql.includes("jsonb_each")) {
+        return [
+          {
+            field_key: "puntaje_entrevista",
+            raw_val: "90",
+            val_type: "number",
+            cnt: 1,
+          },
+          {
+            field_key: "puntaje_entrevista",
+            raw_val: "80",
+            val_type: "number",
+            cnt: 1,
+          },
+        ];
+      }
+      if (
+        sql.includes("FROM public.contacts c") &&
+        sql.includes("GROUP BY c.sales_id")
+      ) {
+        return [
+          { sales_id: 1, contacts_count: 2 },
+          { sales_id: 2, contacts_count: 1 },
+        ];
+      }
+      if (
+        sql.includes("FROM public.deals d") &&
+        sql.includes("GROUP BY d.stage")
+      ) {
+        return [
+          { stage: "matriculado", count: 1, total_amount: 15000000 },
+          { stage: "interesado", count: 1, total_amount: 12000000 },
+        ];
+      }
+      if (
+        sql.includes("FROM public.deals d") &&
+        sql.includes("GROUP BY d.sales_id")
+      ) {
+        return [
+          { sales_id: 1, deals_count: 1, matriculados_count: 1 },
+          { sales_id: 2, deals_count: 1, matriculados_count: 0 },
         ];
       }
       if (sql.includes("FROM public.sales")) {
@@ -142,13 +178,43 @@ describe("Phase 3: Custom fields & Consolidated metrics report", () => {
     );
     expect(res?.status).toBe(200);
     const body = (await res!.json()) as any;
-    expect(body.data.totals.contactsCount).toBe(3);
-    expect(body.data.totals.dealsCount).toBe(2);
-    expect(body.data.totals.matriculadosCount).toBe(1);
-    expect(body.data.totals.conversionRate).toBe(50);
+    expect(body.data.totals).toEqual({
+      contactsCount: 3,
+      dealsCount: 2,
+      matriculadosCount: 1,
+      conversionRate: 50,
+      totalAmount: 27000000,
+      wonAmount: 15000000,
+    });
+    expect(body.data.byStage).toEqual([
+      { stage: "matriculado", count: 1, total_amount: 15000000 },
+      { stage: "interesado", count: 1, total_amount: 12000000 },
+    ]);
+    expect(body.data.bySales).toEqual([
+      {
+        sales_id: 1,
+        sales_name: "Admin CUC",
+        contacts_count: 2,
+        deals_count: 1,
+        matriculados_count: 1,
+      },
+      {
+        sales_id: 2,
+        sales_name: "Ana Gestora",
+        contacts_count: 1,
+        deals_count: 1,
+        matriculados_count: 0,
+      },
+    ]);
     expect(body.data.customMetrics[0].breakdown).toEqual([
       { value: "Maestría", count: 2 },
       { value: "Doctorado", count: 1 },
     ]);
+    expect(body.data.customMetrics[1]).toMatchObject({
+      key: "puntaje_entrevista",
+      count: 2,
+      sum: 170,
+      avg: 85,
+    });
   });
 });

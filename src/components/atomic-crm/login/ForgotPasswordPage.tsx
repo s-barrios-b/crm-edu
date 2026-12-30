@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { Form, required, useNotify, useRedirect, useTranslate } from "ra-core";
+import {
+  email,
+  Form,
+  required,
+  useNotify,
+  useRedirect,
+  useTranslate,
+} from "ra-core";
 import { Layout } from "./AuthLayout";
 import type { FieldValues, SubmitHandler } from "react-hook-form";
 import { TextInput } from "@/components/admin/text-input";
@@ -19,10 +26,11 @@ export const ForgotPasswordPage = () => {
   const submit = async (values: FormData) => {
     try {
       setLoading(true);
+      const normalizedEmail = values.email?.trim().toLowerCase() ?? "";
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: values.email }),
+        body: JSON.stringify({ email: normalizedEmail }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -73,11 +81,12 @@ export const ForgotPasswordPage = () => {
       >
         <TextInput
           source="email"
+          type="email"
           label={translate("ra.auth.email", {
             _: "Email",
           })}
           autoComplete="email"
-          validate={required()}
+          validate={[required(), email()]}
         />
         <Button type="submit" className="cursor-pointer" disabled={loading}>
           {translate("crm.action.reset_password", {

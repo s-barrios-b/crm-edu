@@ -399,9 +399,14 @@ const getDataProviderWithCustomMethods = () => {
     async updateConfiguration(
       config: ConfigurationContextValue,
     ): Promise<ConfigurationContextValue> {
+      const processedConfig: ConfigurationContextValue = {
+        ...config,
+        lightModeLogo: await processConfigLogo(config.lightModeLogo),
+        darkModeLogo: await processConfigLogo(config.darkModeLogo),
+      };
       const { data } = await baseDataProvider.update("configuration", {
         id: 1,
-        data: { config },
+        data: { config: processedConfig },
         previousData: { id: 1 },
       });
       return data.config as ConfigurationContextValue;
@@ -450,8 +455,17 @@ const lifeCycleCallbacks: ResourceCallbacks[] = [
     beforeUpdate: async (params) => {
       const cfg = params.data.config;
       if (cfg) {
-        cfg.lightModeLogo = await processConfigLogo(cfg.lightModeLogo);
-        cfg.darkModeLogo = await processConfigLogo(cfg.darkModeLogo);
+        return {
+          ...params,
+          data: {
+            ...params.data,
+            config: {
+              ...cfg,
+              lightModeLogo: await processConfigLogo(cfg.lightModeLogo),
+              darkModeLogo: await processConfigLogo(cfg.darkModeLogo),
+            },
+          },
+        };
       }
       return params;
     },

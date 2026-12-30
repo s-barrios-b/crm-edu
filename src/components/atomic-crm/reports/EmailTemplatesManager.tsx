@@ -348,8 +348,17 @@ export const EmailTemplatesManager = () => {
                       <Button
                         size="sm"
                         variant="destructive"
+                        aria-label={`Eliminar plantilla ${tpl.name}`}
                         disabled={deleteMutation.isPending}
-                        onClick={() => deleteMutation.mutate(tpl.id)}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `¿Seguro que deseas eliminar la plantilla "${tpl.name}"?`,
+                            )
+                          ) {
+                            deleteMutation.mutate(tpl.id);
+                          }
+                        }}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>

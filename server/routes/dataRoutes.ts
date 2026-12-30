@@ -154,9 +154,13 @@ async function cleanupOrphanedNoteAttachments(
 ): Promise<void> {
   if (!isR2Configured() || !Array.isArray(attachments)) return;
 
-  const candidateKeys = (attachments as Array<{ path?: string }>)
-    .map((a) => (a?.path ? sanitizeStorageKey(a.path) : null))
-    .filter((k): k is string => Boolean(k));
+  const candidateKeys = Array.from(
+    new Set(
+      (attachments as Array<{ path?: string }>)
+        .map((a) => (a?.path ? sanitizeStorageKey(a.path) : null))
+        .filter((k): k is string => Boolean(k)),
+    ),
+  );
 
   for (const key of candidateKeys) {
     try {
@@ -937,10 +941,67 @@ export async function handleDataRoute(
         400,
       );
     }
-    const { rows } = await db.query<{ id: string | number }>(
-      `DELETE FROM public."${resource}" WHERE "id" = ANY($1) RETURNING "id"`,
+    const candidateAttachments: Array<{ path?: string }> = [];
+    if (isR2Configured() && resource === "contacts") {
+      const [noteAttRes, checklistRes] = await Promise.all([
+        db.query<{ attachments: unknown }>(
+          `SELECT attachments FROM public.contact_notes WHERE contact_id = ANY($1) AND attachments IS NOT NULL`,
+          [ids],
+        ),
+        db.query<{ attachment_key: string | null }>(
+          `SELECT attachment_key FROM public.applicant_checklist WHERE contact_id = ANY($1) AND attachment_key IS NOT NULL`,
+          [ids],
+        ),
+      ]);
+      for (const r of noteAttRes.rows) {
+        if (Array.isArray(r.attachments)) {
+          candidateAttachments.push(
+            ...(r.attachments as Array<{ path?: string }>),
+          );
+        }
+      }
+      for (const r of checklistRes.rows) {
+        if (r.attachment_key) {
+          candidateAttachments.push({ path: r.attachment_key });
+        }
+      }
+    } else if (isR2Configured() && resource === "deals") {
+      const noteAttRes = await db.query<{ attachments: unknown }>(
+        `SELECT attachments FROM public.deal_notes WHERE deal_id = ANY($1) AND attachments IS NOT NULL`,
+        [ids],
+      );
+      for (const r of noteAttRes.rows) {
+        if (Array.isArray(r.attachments)) {
+          candidateAttachments.push(
+            ...(r.attachments as Array<{ path?: string }>),
+          );
+        }
+      }
+    }
+
+    const returningCols =
+      resource === "contact_notes" || resource === "deal_notes"
+        ? `"id", "attachments"`
+        : `"id"`;
+    const { rows } = await db.query<{
+      id: string | number;
+      attachments?: unknown;
+    }>(
+      `DELETE FROM public."${resource}" WHERE "id" = ANY($1) RETURNING ${returningCols}`,
       [ids],
     );
+    if (resource === "contact_notes" || resource === "deal_notes") {
+      for (const r of rows) {
+        if (Array.isArray(r.attachments)) {
+          candidateAttachments.push(
+            ...(r.attachments as Array<{ path?: string }>),
+          );
+        }
+      }
+    }
+    if (candidateAttachments.length > 0) {
+      await cleanupOrphanedNoteAttachments(db, candidateAttachments);
+    }
     for (const r of rows) {
       await recordAuditLog(db, {
         salesId: currentSale.id,

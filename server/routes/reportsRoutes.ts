@@ -378,23 +378,98 @@ export async function handleReportsRoute(
     const contactWhere = `WHERE ${contactConds.join(" AND ")}`;
     const dealWhere = `WHERE ${dealConds.join(" AND ")}`;
 
-    const [contactRowsRes, dealRowsRes, salesRes] = await Promise.all([
-      db.query<{
-        id: number;
-        sales_id: number | null;
-        custom_values: Record<string, unknown> | null;
-      }>(
-        `SELECT c.id, c.sales_id, c.custom_values FROM public.contacts c ${contactWhere}`,
+    const metricFields = allCustomFields.filter((f) => f.is_metric);
+    const contactMetricKeys = metricFields
+      .filter((f) => f.entity_type === "contact")
+      .map((f) => f.key);
+    const dealMetricKeys = metricFields
+      .filter((f) => f.entity_type === "deal")
+      .map((f) => f.key);
+
+    type CustomMetricAggRow = {
+      field_key: string;
+      raw_val: string;
+      val_type: string;
+      cnt: number;
+    };
+
+    const contactMetricQuery =
+      contactMetricKeys.length > 0
+        ? db.query<CustomMetricAggRow>(
+            `SELECT
+               kv.key AS field_key,
+               trim(coalesce(kv.value #>> '{}', '')) AS raw_val,
+               jsonb_typeof(kv.value) AS val_type,
+               count(*)::int AS cnt
+             FROM public.contacts c
+             CROSS JOIN LATERAL jsonb_each(coalesce(c.custom_values, '{}'::jsonb)) AS kv(key, value)
+             ${contactWhere}
+               AND kv.key = ANY($${contactParams.length + 1}::text[])
+               AND kv.value IS NOT NULL
+               AND jsonb_typeof(kv.value) <> 'null'
+               AND trim(coalesce(kv.value #>> '{}', '')) <> ''
+             GROUP BY kv.key, raw_val, val_type`,
+            [...contactParams, contactMetricKeys],
+          )
+        : Promise.resolve({ rows: [] as CustomMetricAggRow[] });
+
+    const dealMetricQuery =
+      dealMetricKeys.length > 0
+        ? db.query<CustomMetricAggRow>(
+            `SELECT
+               kv.key AS field_key,
+               trim(coalesce(kv.value #>> '{}', '')) AS raw_val,
+               jsonb_typeof(kv.value) AS val_type,
+               count(*)::int AS cnt
+             FROM public.deals d
+             CROSS JOIN LATERAL jsonb_each(coalesce(d.custom_values, '{}'::jsonb)) AS kv(key, value)
+             ${dealWhere}
+               AND kv.key = ANY($${dealParams.length + 1}::text[])
+               AND kv.value IS NOT NULL
+               AND jsonb_typeof(kv.value) <> 'null'
+               AND trim(coalesce(kv.value #>> '{}', '')) <> ''
+             GROUP BY kv.key, raw_val, val_type`,
+            [...dealParams, dealMetricKeys],
+          )
+        : Promise.resolve({ rows: [] as CustomMetricAggRow[] });
+
+    const [
+      contactsBySalesRes,
+      dealsByStageRes,
+      dealsBySalesRes,
+      salesRes,
+      contactMetricRes,
+      dealMetricRes,
+    ] = await Promise.all([
+      db.query<{ sales_id: number | null; contacts_count: number }>(
+        `SELECT c.sales_id, count(*)::int AS contacts_count
+         FROM public.contacts c
+         ${contactWhere}
+         GROUP BY c.sales_id`,
         contactParams,
       ),
+      db.query<{ stage: string; count: number; total_amount: number }>(
+        `SELECT
+           d.stage,
+           count(*)::int AS count,
+           coalesce(sum(coalesce(d.amount, 0)), 0)::double precision AS total_amount
+         FROM public.deals d
+         ${dealWhere}
+         GROUP BY d.stage`,
+        dealParams,
+      ),
       db.query<{
-        id: number;
-        stage: string;
-        amount: number | null;
         sales_id: number | null;
-        custom_values: Record<string, unknown> | null;
+        deals_count: number;
+        matriculados_count: number;
       }>(
-        `SELECT d.id, d.stage, d.amount, d.sales_id, d.custom_values FROM public.deals d ${dealWhere}`,
+        `SELECT
+           d.sales_id,
+           count(*)::int AS deals_count,
+           count(*) FILTER (WHERE d.stage IN ('matriculado', 'won'))::int AS matriculados_count
+         FROM public.deals d
+         ${dealWhere}
+         GROUP BY d.sales_id`,
         dealParams,
       ),
       db.query<{
@@ -405,37 +480,38 @@ export async function handleReportsRoute(
       }>(
         `SELECT id, first_name, last_name, email FROM public.sales WHERE disabled = false ORDER BY first_name ASC`,
       ),
+      contactMetricQuery,
+      dealMetricQuery,
     ]);
 
-    const contacts = contactRowsRes.rows;
-    const deals = dealRowsRes.rows;
     const salesList = salesRes.rows;
-
     const wonStages = new Set(["matriculado", "won"]);
+
+    const contactsCount = contactsBySalesRes.rows.reduce(
+      (acc, r) => acc + Number(r.contacts_count ?? 0),
+      0,
+    );
+
+    let dealsCount = 0;
     let matriculadosCount = 0;
     let totalAmount = 0;
     let wonAmount = 0;
 
-    const stageMap = new Map<
-      string,
-      { stage: string; count: number; total_amount: number }
-    >();
-    for (const d of deals) {
-      const amt = Number(d.amount ?? 0);
-      totalAmount += amt;
-      if (wonStages.has(d.stage)) {
-        matriculadosCount += 1;
-        wonAmount += amt;
+    const byStage = dealsByStageRes.rows.map((r) => {
+      const count = Number(r.count ?? 0);
+      const amount = Number(r.total_amount ?? 0);
+      dealsCount += count;
+      totalAmount += amount;
+      if (wonStages.has(r.stage)) {
+        matriculadosCount += count;
+        wonAmount += amount;
       }
-      const prev = stageMap.get(d.stage) ?? {
-        stage: d.stage,
-        count: 0,
-        total_amount: 0,
+      return {
+        stage: r.stage,
+        count,
+        total_amount: amount,
       };
-      prev.count += 1;
-      prev.total_amount += amt;
-      stageMap.set(d.stage, prev);
-    }
+    });
 
     const bySalesMap = new Map<
       number,
@@ -456,92 +532,107 @@ export async function handleReportsRoute(
         matriculados_count: 0,
       });
     }
-    for (const c of contacts) {
-      if (c.sales_id && bySalesMap.has(c.sales_id)) {
-        bySalesMap.get(c.sales_id)!.contacts_count += 1;
+    for (const r of contactsBySalesRes.rows) {
+      if (r.sales_id != null && bySalesMap.has(r.sales_id)) {
+        bySalesMap.get(r.sales_id)!.contacts_count += Number(
+          r.contacts_count ?? 0,
+        );
       }
     }
-    for (const d of deals) {
-      if (d.sales_id && bySalesMap.has(d.sales_id)) {
-        const entry = bySalesMap.get(d.sales_id)!;
-        entry.deals_count += 1;
-        if (wonStages.has(d.stage)) {
-          entry.matriculados_count += 1;
-        }
+    for (const r of dealsBySalesRes.rows) {
+      if (r.sales_id != null && bySalesMap.has(r.sales_id)) {
+        const entry = bySalesMap.get(r.sales_id)!;
+        entry.deals_count += Number(r.deals_count ?? 0);
+        entry.matriculados_count += Number(r.matriculados_count ?? 0);
       }
     }
 
-    const customMetrics = allCustomFields
-      .filter((f) => f.is_metric)
-      .map((field) => {
-        const sourceRows = field.entity_type === "contact" ? contacts : deals;
-        if (field.field_type === "number") {
-          let count = 0;
-          let sum = 0;
-          for (const row of sourceRows) {
-            const raw = row.custom_values?.[field.key];
-            if (raw !== undefined && raw !== null && raw !== "") {
-              const num = Number(raw);
-              if (Number.isFinite(num)) {
-                count += 1;
-                sum += num;
-              }
-            }
-          }
-          return {
-            key: field.key,
-            label: field.label,
-            entity_type: field.entity_type,
-            field_type: field.field_type,
-            count,
-            sum,
-            avg: count > 0 ? Number((sum / count).toFixed(2)) : 0,
-            breakdown: [] as Array<{ value: string; count: number }>,
-          };
-        }
+    const contactMetricsByKey = new Map<string, CustomMetricAggRow[]>();
+    for (const row of contactMetricRes.rows) {
+      const list = contactMetricsByKey.get(row.field_key) ?? [];
+      list.push(row);
+      contactMetricsByKey.set(row.field_key, list);
+    }
+    const dealMetricsByKey = new Map<string, CustomMetricAggRow[]>();
+    for (const row of dealMetricRes.rows) {
+      const list = dealMetricsByKey.get(row.field_key) ?? [];
+      list.push(row);
+      dealMetricsByKey.set(row.field_key, list);
+    }
 
-        const counts = new Map<string, number>();
-        for (const row of sourceRows) {
-          const raw = row.custom_values?.[field.key];
-          if (raw === undefined || raw === null || String(raw).trim() === "") {
-            continue;
-          }
-          const val =
-            typeof raw === "boolean" ? (raw ? "Sí" : "No") : String(raw).trim();
-          counts.set(val, (counts.get(val) ?? 0) + 1);
-        }
-        const breakdown = Array.from(counts.entries())
-          .map(([value, count]) => ({ value, count }))
-          .sort((a, b) => b.count - a.count);
+    const customMetrics = metricFields.map((field) => {
+      const aggRows =
+        field.entity_type === "contact"
+          ? (contactMetricsByKey.get(field.key) ?? [])
+          : (dealMetricsByKey.get(field.key) ?? []);
 
+      if (field.field_type === "number") {
+        let count = 0;
+        let sum = 0;
+        for (const row of aggRows) {
+          const num = Number(row.raw_val);
+          const cnt = Number(row.cnt ?? 0);
+          if (Number.isFinite(num) && cnt > 0) {
+            count += cnt;
+            sum += num * cnt;
+          }
+        }
         return {
           key: field.key,
           label: field.label,
           entity_type: field.entity_type,
           field_type: field.field_type,
-          count: breakdown.reduce((acc, item) => acc + item.count, 0),
-          sum: 0,
-          avg: 0,
-          breakdown,
+          count,
+          sum,
+          avg: count > 0 ? Number((sum / count).toFixed(2)) : 0,
+          breakdown: [] as Array<{ value: string; count: number }>,
         };
-      });
+      }
+
+      const counts = new Map<string, number>();
+      for (const row of aggRows) {
+        const cnt = Number(row.cnt ?? 0);
+        if (cnt <= 0) continue;
+        const val =
+          row.val_type === "boolean"
+            ? row.raw_val === "true"
+              ? "Sí"
+              : "No"
+            : row.raw_val;
+        counts.set(val, (counts.get(val) ?? 0) + cnt);
+      }
+      const breakdown = Array.from(counts.entries())
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) => b.count - a.count);
+
+      return {
+        key: field.key,
+        label: field.label,
+        entity_type: field.entity_type,
+        field_type: field.field_type,
+        count: breakdown.reduce((acc, item) => acc + item.count, 0),
+        sum: 0,
+        avg: 0,
+        breakdown,
+      };
+    });
 
     const conversionRate =
-      deals.length > 0
-        ? Number(((matriculadosCount / deals.length) * 100).toFixed(1))
+      dealsCount > 0
+        ? Number(((matriculadosCount / dealsCount) * 100).toFixed(1))
         : 0;
 
     return jsonResponse({
       data: {
         totals: {
-          contactsCount: contacts.length,
-          dealsCount: deals.length,
+          contactsCount,
+          dealsCount,
           matriculadosCount,
           conversionRate,
           totalAmount,
           wonAmount,
         },
-        byStage: Array.from(stageMap.values()),
+        byStage,
         bySales: Array.from(bySalesMap.values()),
         customMetrics,
         sales: salesList,

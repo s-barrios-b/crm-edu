@@ -24,13 +24,17 @@ export const SetPasswordPage = () => {
   const translate = useTranslate();
 
   const validate = (values: SetPasswordFormData) => {
-    if (values.password !== values.confirmPassword) {
-      return {
-        password: "ra-supabase.validation.password_mismatch",
-        confirmPassword: "ra-supabase.validation.password_mismatch",
-      };
+    const errors: Partial<Record<keyof SetPasswordFormData, string>> = {};
+    if (!values.password || values.password.length < 6) {
+      errors.password = "La contraseña debe tener al menos 6 caracteres.";
     }
-    return {};
+    if (values.password !== values.confirmPassword) {
+      errors.confirmPassword = "ra-supabase.validation.password_mismatch";
+      if (!errors.password) {
+        errors.password = "ra-supabase.validation.password_mismatch";
+      }
+    }
+    return errors;
   };
 
   if (!token) {
@@ -113,6 +117,7 @@ export const SetPasswordPage = () => {
           label={translate("crm.auth.confirm_password", {
             _: "Confirm password",
           })}
+          autoComplete="new-password"
           source="confirmPassword"
           type="password"
           validate={required()}
