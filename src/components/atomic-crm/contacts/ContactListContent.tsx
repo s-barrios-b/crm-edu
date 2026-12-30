@@ -8,7 +8,7 @@ import {
   useTimeout,
   useTranslate,
 } from "ra-core";
-import { type MouseEvent, useCallback, useRef } from "react";
+import { type MouseEvent, useCallback, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ReferenceField } from "@/components/admin/reference-field";
 import { TextField } from "@/components/admin/text-field";
@@ -16,9 +16,20 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Mail, Maximize2, Phone, RotateCcw } from "lucide-react";
+import { Filter, Mail, Maximize2, Phone, RotateCcw, X } from "lucide-react";
+import {
+  compareTextOrNull,
+  countOptions,
+  getSortState,
+  removeMultiSort,
+  sortByCriteria,
+  updateMultiSort,
+  type SortCriterion,
+  type SortDirection,
+} from "@/lib/tableSort";
 
 import { findDealLabel } from "../deals/dealUtils";
+import { ExcelColumnFilter } from "../misc/ExcelColumnFilter";
 import { getStageBadgeClassName } from "../misc/stageMilestoneUtils";
 import { Status } from "../misc/Status";
 import { formatRelativeDate } from "../misc/RelativeDate";
@@ -27,12 +38,52 @@ import type { Contact } from "../types";
 import { Avatar } from "./Avatar";
 import { TagsList } from "./TagsList";
 
+type ContactSortColumn =
+  | "name"
+  | "stage"
+  | "contactInfo"
+  | "program"
+  | "status"
+  | "tasks"
+  | "lastModified";
+
+const CONTACT_COLUMN_LABELS: Record<ContactSortColumn, string> = {
+  name: "Nombre",
+  stage: "Etapa",
+  contactInfo: "Correo / Teléfono",
+  program: "Programa",
+  status: "Temperatura",
+  tasks: "Tareas",
+  lastModified: "Última modificación",
+};
+
+function getContactFullName(contact: Contact): string {
+  return `${contact.first_name ?? ""} ${contact.last_name ?? ""}`.trim();
+}
+
+function getContactProgram(contact: Contact): string {
+  return String(
+    contact.custom_values?.programa_posgrado ||
+      contact.latest_deal_program ||
+      "",
+  ).trim();
+}
+
+function getContactInfo(contact: Contact): string {
+  return (
+    contact.email_jsonb?.[0]?.email ||
+    contact.phone_jsonb?.[0]?.number ||
+    ""
+  ).trim();
+}
+
 export const ContactListContent = ({
   onSelectContact,
 }: {
   onSelectContact?: (id: Identifier) => void;
 }) => {
   const translate = useTranslate();
+  const { dealStages, noteStatuses } = useConfigurationContext();
   const {
     data: contacts,
     error,
@@ -43,12 +94,227 @@ export const ContactListContent = ({
   } = useListContext<Contact>();
   const lastSelected = useRef<Identifier | null>(null);
 
+  const [sortCriteria, setSortCriteria] = useState<
+    SortCriterion<ContactSortColumn>[]
+  >([]);
+  const [selectedStages, setSelectedStages] = useState<string[]>([]);
+  const [selectedPrograms, setSelectedPrograms] = useState<string[]>([]);
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [selectedTaskBuckets, setSelectedTaskBuckets] = useState<string[]>([]);
+
+  const getStageDisplay = useCallback(
+    (contact: Contact) =>
+      contact.latest_deal_stage
+        ? (findDealLabel(dealStages, contact.latest_deal_stage) ??
+          contact.latest_deal_stage)
+        : "Sin proceso",
+    [dealStages],
+  );
+
+  const getStatusDisplay = useCallback(
+    (contact: Contact) => {
+      if (!contact.status) return "Sin temperatura";
+      const found = noteStatuses.find((s) => s.value === contact.status);
+      return found?.label ?? contact.status;
+    },
+    [noteStatuses],
+  );
+
+  const getTaskBucket = useCallback(
+    (contact: Contact) => (contact.nb_tasks ? "Con tareas" : "Sin tareas"),
+    [],
+  );
+
+  const safeContacts = useMemo(() => contacts ?? [], [contacts]);
+
+  const stageOptions = useMemo(
+    () => countOptions(safeContacts.map(getStageDisplay)),
+    [safeContacts, getStageDisplay],
+  );
+  const programOptions = useMemo(
+    () =>
+      countOptions(
+        safeContacts.map((c) => getContactProgram(c) || "Sin programa"),
+      ),
+    [safeContacts],
+  );
+  const statusOptions = useMemo(
+    () => countOptions(safeContacts.map(getStatusDisplay)),
+    [safeContacts, getStatusDisplay],
+  );
+  const taskOptions = useMemo(
+    () => countOptions(safeContacts.map(getTaskBucket)),
+    [safeContacts, getTaskBucket],
+  );
+
+  const visibleContacts = useMemo(() => {
+    const filtered = safeContacts.filter((contact) => {
+      if (
+        selectedStages.length > 0 &&
+        !selectedStages.includes(getStageDisplay(contact))
+      ) {
+        return false;
+      }
+      if (
+        selectedPrograms.length > 0 &&
+        !selectedPrograms.includes(getContactProgram(contact) || "Sin programa")
+      ) {
+        return false;
+      }
+      if (
+        selectedStatuses.length > 0 &&
+        !selectedStatuses.includes(getStatusDisplay(contact))
+      ) {
+        return false;
+      }
+      if (
+        selectedTaskBuckets.length > 0 &&
+        !selectedTaskBuckets.includes(getTaskBucket(contact))
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (sortCriteria.length === 0) return filtered;
+
+    return sortByCriteria(
+      filtered,
+      sortCriteria,
+      (a, b, col, dir) => {
+        const factor = dir === "asc" ? 1 : -1;
+        switch (col) {
+          case "name":
+            return compareTextOrNull(
+              getContactFullName(a),
+              getContactFullName(b),
+              false,
+              dir,
+            );
+          case "stage":
+            return compareTextOrNull(
+              a.latest_deal_stage ? getStageDisplay(a) : null,
+              b.latest_deal_stage ? getStageDisplay(b) : null,
+              false,
+              dir,
+            );
+          case "contactInfo":
+            return compareTextOrNull(
+              getContactInfo(a),
+              getContactInfo(b),
+              false,
+              dir,
+            );
+          case "program":
+            return compareTextOrNull(
+              getContactProgram(a),
+              getContactProgram(b),
+              false,
+              dir,
+            );
+          case "status":
+            return compareTextOrNull(
+              a.status ? getStatusDisplay(a) : null,
+              b.status ? getStatusDisplay(b) : null,
+              false,
+              dir,
+            );
+          case "tasks":
+            return ((a.nb_tasks ?? 0) - (b.nb_tasks ?? 0)) * factor;
+          case "lastModified": {
+            const aTime = Date.parse(a.last_modified_at || a.last_seen || "");
+            const bTime = Date.parse(b.last_modified_at || b.last_seen || "");
+            const aMissing = Number.isNaN(aTime);
+            const bMissing = Number.isNaN(bTime);
+            if (aMissing && bMissing) return 0;
+            if (aMissing) return 1;
+            if (bMissing) return -1;
+            return (aTime - bTime) * factor;
+          }
+        }
+      },
+      (a, b) =>
+        getContactFullName(a).localeCompare(getContactFullName(b), "es"),
+    );
+  }, [
+    safeContacts,
+    selectedStages,
+    selectedPrograms,
+    selectedStatuses,
+    selectedTaskBuckets,
+    sortCriteria,
+    getStageDisplay,
+    getStatusDisplay,
+    getTaskBucket,
+  ]);
+
+  const activeFilterChips = useMemo(() => {
+    const chips: { key: string; label: string; clear: () => void }[] = [];
+    if (selectedStages.length > 0) {
+      chips.push({
+        key: "stage",
+        label:
+          selectedStages.length <= 2
+            ? `Etapa: ${selectedStages.join(", ")}`
+            : `Etapa: ${selectedStages.length} seleccionadas`,
+        clear: () => setSelectedStages([]),
+      });
+    }
+    if (selectedPrograms.length > 0) {
+      chips.push({
+        key: "program",
+        label:
+          selectedPrograms.length <= 2
+            ? `Programa: ${selectedPrograms.join(", ")}`
+            : `Programa: ${selectedPrograms.length} seleccionados`,
+        clear: () => setSelectedPrograms([]),
+      });
+    }
+    if (selectedStatuses.length > 0) {
+      chips.push({
+        key: "status",
+        label: `Temperatura: ${selectedStatuses.join(", ")}`,
+        clear: () => setSelectedStatuses([]),
+      });
+    }
+    if (selectedTaskBuckets.length > 0) {
+      chips.push({
+        key: "tasks",
+        label: `Tareas: ${selectedTaskBuckets.join(", ")}`,
+        clear: () => setSelectedTaskBuckets([]),
+      });
+    }
+    return chips;
+  }, [selectedStages, selectedPrograms, selectedStatuses, selectedTaskBuckets]);
+
+  const hasTableControls =
+    sortCriteria.length > 0 || activeFilterChips.length > 0;
+
+  const clearAllTableControls = () => {
+    setSortCriteria([]);
+    setSelectedStages([]);
+    setSelectedPrograms([]);
+    setSelectedStatuses([]);
+    setSelectedTaskBuckets([]);
+  };
+
+  const sortProps = (col: ContactSortColumn) => {
+    const state = getSortState(sortCriteria, col);
+    return {
+      activeSort: state.dir,
+      sortPriority: state.priority,
+      onSort: (dir: SortDirection) =>
+        setSortCriteria((prev) => updateMultiSort(prev, col, dir)),
+      onClearSort: () => setSortCriteria((prev) => removeMultiSort(prev, col)),
+    };
+  };
+
   // Handle shift+click to select a range of rows
   const handleToggleItem = useCallback(
     (id: Identifier, event: MouseEvent) => {
-      if (!contacts) return;
+      if (visibleContacts.length === 0) return;
 
-      const ids = contacts.map((contact) => contact.id);
+      const ids = visibleContacts.map((contact) => contact.id);
       const lastSelectedIndex = lastSelected.current
         ? ids.indexOf(lastSelected.current)
         : -1;
@@ -72,7 +338,7 @@ export const ContactListContent = ({
 
       lastSelected.current = id;
     },
-    [contacts, selectedIds, onSelect, onToggleItem],
+    [visibleContacts, selectedIds, onSelect, onToggleItem],
   );
 
   if (isPending) {
@@ -83,7 +349,7 @@ export const ContactListContent = ({
     return null;
   }
 
-  const allVisibleIds = contacts.map((c) => c.id);
+  const allVisibleIds = visibleContacts.map((c) => c.id);
   const allSelected =
     allVisibleIds.length > 0 &&
     allVisibleIds.every((id) => selectedIds.includes(id));
@@ -96,7 +362,7 @@ export const ContactListContent = ({
     }
   };
 
-  if (contacts.length === 0) {
+  if (safeContacts.length === 0) {
     return (
       <div className="p-6 text-center text-sm text-muted-foreground">
         {translate("resources.contacts.empty.title", {})}
@@ -105,41 +371,178 @@ export const ContactListContent = ({
   }
 
   return (
-    <div className="w-full overflow-x-auto smooth-scrollbar">
-      <table className="w-full text-sm border-collapse">
-        <thead>
-          <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
-            <th className="w-10 px-3 py-2.5 text-center">
-              <Checkbox
-                className="cursor-pointer"
-                checked={allSelected}
-                onCheckedChange={handleToggleAll}
-                aria-label="Seleccionar todos"
-              />
-            </th>
-            <th className="px-3 py-2.5 min-w-[200px]">Nombre</th>
-            <th className="px-3 py-2.5 min-w-[150px]">Etapa</th>
-            <th className="px-3 py-2.5 min-w-[185px]">Correo / Teléfono</th>
-            <th className="px-3 py-2.5 min-w-[175px]">Programa</th>
-            <th className="px-3 py-2.5 min-w-[140px]">Temperatura</th>
-            <th className="px-3 py-2.5 text-center w-20">Tareas</th>
-            <th className="px-3 py-2.5 text-right min-w-[165px]">
-              Última modificación
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border/60">
-          {contacts.map((contact) => (
-            <RecordContextProvider key={contact.id} value={contact}>
-              <ContactTableRow
-                contact={contact}
-                handleToggleItem={handleToggleItem}
-                onSelectContact={onSelectContact}
-              />
-            </RecordContextProvider>
-          ))}
-        </tbody>
-      </table>
+    <div className="w-full">
+      {hasTableControls && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 font-medium text-muted-foreground mr-1">
+              <Filter className="h-3.5 w-3.5 text-primary" />
+              <span>
+                Mostrando{" "}
+                <strong className="text-foreground tabular-nums">
+                  {visibleContacts.length}
+                </strong>{" "}
+                de{" "}
+                <strong className="text-foreground tabular-nums">
+                  {safeContacts.length}
+                </strong>
+              </span>
+            </span>
+
+            {sortCriteria.map((c, idx) => (
+              <span
+                key={`sort-${c.col}`}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-background px-2 py-0.5 text-xs font-medium text-primary"
+              >
+                <span className="tabular-nums">
+                  {idx + 1}. {CONTACT_COLUMN_LABELS[c.col]}{" "}
+                  {c.dir === "asc" ? "↑" : "↓"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSortCriteria((prev) => removeMultiSort(prev, c.col))
+                  }
+                  aria-label={`Quitar orden ${CONTACT_COLUMN_LABELS[c.col]}`}
+                  className="rounded-full p-0.5 hover:bg-primary hover:text-primary-foreground cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+
+            {activeFilterChips.map((chip) => (
+              <span
+                key={chip.key}
+                className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+              >
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  onClick={chip.clear}
+                  aria-label={`Quitar filtro ${chip.key}`}
+                  className="rounded-full p-0.5 hover:bg-primary hover:text-primary-foreground cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={clearAllTableControls}
+            className="inline-flex items-center gap-1 rounded-lg border border-primary/40 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground transition-colors duration-150 cursor-pointer"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Limpiar todo</span>
+          </button>
+        </div>
+      )}
+
+      <div className="w-full overflow-x-auto smooth-scrollbar">
+        <table className="w-full text-sm border-collapse">
+          <thead>
+            <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
+              <th className="w-10 px-3 py-2 text-center">
+                <Checkbox
+                  className="cursor-pointer"
+                  checked={allSelected}
+                  onCheckedChange={handleToggleAll}
+                  aria-label="Seleccionar todos"
+                />
+              </th>
+              <th className="px-2 py-2 min-w-[200px]">
+                <ExcelColumnFilter title="Nombre" {...sortProps("name")} />
+              </th>
+              <th className="px-2 py-2 min-w-[150px]">
+                <ExcelColumnFilter
+                  title="Etapa"
+                  {...sortProps("stage")}
+                  options={stageOptions}
+                  selected={selectedStages}
+                  onApplyFilter={setSelectedStages}
+                />
+              </th>
+              <th className="px-2 py-2 min-w-[185px]">
+                <ExcelColumnFilter
+                  title="Correo / Teléfono"
+                  {...sortProps("contactInfo")}
+                />
+              </th>
+              <th className="px-2 py-2 min-w-[175px]">
+                <ExcelColumnFilter
+                  title="Programa"
+                  {...sortProps("program")}
+                  options={programOptions}
+                  selected={selectedPrograms}
+                  onApplyFilter={setSelectedPrograms}
+                />
+              </th>
+              <th className="px-2 py-2 min-w-[140px]">
+                <ExcelColumnFilter
+                  title="Temperatura"
+                  {...sortProps("status")}
+                  options={statusOptions}
+                  selected={selectedStatuses}
+                  onApplyFilter={setSelectedStatuses}
+                />
+              </th>
+              <th className="px-2 py-2 text-center w-24">
+                <ExcelColumnFilter
+                  title="Tareas"
+                  numeric
+                  {...sortProps("tasks")}
+                  options={taskOptions}
+                  selected={selectedTaskBuckets}
+                  onApplyFilter={setSelectedTaskBuckets}
+                  alignRight
+                />
+              </th>
+              <th className="px-2 py-2 text-right min-w-[175px]">
+                <ExcelColumnFilter
+                  title="Última modificación"
+                  {...sortProps("lastModified")}
+                  alignRight
+                />
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/60">
+            {visibleContacts.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={8}
+                  className="px-4 py-8 text-center text-sm text-muted-foreground"
+                >
+                  <p>
+                    No hay contactos que coincidan con los filtros de columna.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={clearAllTableControls}
+                    className="mt-3"
+                  >
+                    Limpiar filtros de columna
+                  </Button>
+                </td>
+              </tr>
+            ) : (
+              visibleContacts.map((contact) => (
+                <RecordContextProvider key={contact.id} value={contact}>
+                  <ContactTableRow
+                    contact={contact}
+                    handleToggleItem={handleToggleItem}
+                    onSelectContact={onSelectContact}
+                  />
+                </RecordContextProvider>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };
@@ -250,13 +653,19 @@ const ContactTableRow = ({
       <td className="px-3 py-2.5">
         <div className="space-y-0.5 text-xs">
           {primaryEmail ? (
-            <div className="flex items-center gap-1.5 text-foreground truncate max-w-[210px]">
+            <div
+              className="flex items-center gap-1.5 text-foreground truncate max-w-[210px]"
+              title={primaryEmail}
+            >
               <Mail className="h-3 w-3 text-muted-foreground shrink-0" />
               <span className="truncate">{primaryEmail}</span>
             </div>
           ) : null}
           {primaryPhone ? (
-            <div className="flex items-center gap-1.5 text-muted-foreground truncate max-w-[210px]">
+            <div
+              className="flex items-center gap-1.5 text-muted-foreground truncate max-w-[210px]"
+              title={primaryPhone}
+            >
               <Phone className="h-3 w-3 shrink-0" />
               <span className="truncate">{primaryPhone}</span>
             </div>
@@ -269,7 +678,10 @@ const ContactTableRow = ({
 
       <td className="px-3 py-2.5">
         {programa ? (
-          <p className="text-xs font-medium truncate max-w-[200px]">
+          <p
+            className="text-xs font-medium truncate max-w-[200px]"
+            title={programa}
+          >
             {programa}
           </p>
         ) : (
@@ -293,7 +705,7 @@ const ContactTableRow = ({
 
       <td className="px-3 py-2.5 text-center">
         {contact.nb_tasks ? (
-          <Badge variant="secondary" className="text-xs">
+          <Badge variant="secondary" className="text-xs tabular-nums">
             {contact.nb_tasks}
           </Badge>
         ) : (

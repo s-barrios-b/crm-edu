@@ -29,9 +29,27 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { safeExcelText } from "@/lib/safeExcelText";
+import {
+  compareTextOrNull,
+  countOptions,
+  getSortState,
+  removeMultiSort,
+  sortByCriteria,
+  updateMultiSort,
+  type SortCriterion,
+  type SortDirection,
+} from "@/lib/tableSort";
 import type { CustomFieldDefinition } from "../misc/CustomFieldsInputs";
+import { ExcelColumnFilter } from "../misc/ExcelColumnFilter";
 import { findDealLabel } from "../deals/dealUtils";
 import { useConfigurationContext } from "../root/ConfigurationContext";
+
+const numberFormatter = new Intl.NumberFormat("es-CO");
+
+type StageTableCol = "stage" | "count";
+type SalesTableCol =
+  "sales_name" | "contacts_count" | "deals_count" | "matriculados_count";
 
 interface SavedViewRow {
   id: number;
@@ -86,11 +104,11 @@ interface SummaryReportResponse {
 }
 
 function escapeCsvCell(value: unknown): string {
-  const str = String(value ?? "");
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+  const safe = safeExcelText(String(value ?? ""));
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return str;
+  return safe;
 }
 
 export const ConsolidatedReportsPage = () => {
@@ -108,6 +126,14 @@ export const ConsolidatedReportsPage = () => {
   const [savingViewOpen, setSavingViewOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
   const [newViewShared, setNewViewShared] = useState(false);
+  const [stageSort, setStageSort] = useState<SortCriterion<StageTableCol>[]>(
+    [],
+  );
+  const [stageFilterValues, setStageFilterValues] = useState<string[]>([]);
+  const [salesSort, setSalesSort] = useState<SortCriterion<SalesTableCol>[]>(
+    [],
+  );
+  const [salesFilterValues, setSalesFilterValues] = useState<string[]>([]);
 
   const { data: savedViews = [] } = useQuery({
     queryKey: ["saved-views", "reports"],
@@ -798,28 +824,106 @@ export const ConsolidatedReportsPage = () => {
                         Sin negocios en el filtro actual.
                       </p>
                     ) : (
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b text-left text-muted-foreground">
-                            <th className="py-2">Etapa</th>
-                            <th className="py-2 text-right">Cantidad</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {data.byStage.map((row) => (
-                            <tr
-                              key={row.stage}
-                              className="border-b last:border-0"
-                            >
-                              <td className="py-2 font-medium">
-                                {findDealLabel(dealStages, row.stage) ??
-                                  row.stage}
-                              </td>
-                              <td className="py-2 text-right">{row.count}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                      (() => {
+                        const stageRows = data.byStage.map((row) => ({
+                          ...row,
+                          label:
+                            findDealLabel(dealStages, row.stage) ?? row.stage,
+                        }));
+                        const stageOpts = countOptions(
+                          stageRows.map((r) => r.label),
+                        );
+                        const filteredStages =
+                          stageFilterValues.length > 0
+                            ? stageRows.filter((r) =>
+                                stageFilterValues.includes(r.label),
+                              )
+                            : stageRows;
+                        const sortedStages =
+                          stageSort.length > 0
+                            ? sortByCriteria(
+                                filteredStages,
+                                stageSort,
+                                (a, b, col, dir) =>
+                                  col === "count"
+                                    ? (a.count - b.count) *
+                                      (dir === "asc" ? 1 : -1)
+                                    : compareTextOrNull(
+                                        a.label,
+                                        b.label,
+                                        false,
+                                        dir,
+                                      ),
+                              )
+                            : filteredStages;
+                        const stageColState = getSortState(stageSort, "stage");
+                        const countColState = getSortState(stageSort, "count");
+
+                        return (
+                          <div className="overflow-x-auto smooth-scrollbar">
+                            <table className="w-full text-sm">
+                              <thead>
+                                <tr className="border-b text-left text-muted-foreground">
+                                  <th className="py-2">
+                                    <ExcelColumnFilter
+                                      title="Etapa"
+                                      activeSort={stageColState.dir}
+                                      sortPriority={stageColState.priority}
+                                      onSort={(dir: SortDirection) =>
+                                        setStageSort((prev) =>
+                                          updateMultiSort(prev, "stage", dir),
+                                        )
+                                      }
+                                      onClearSort={() =>
+                                        setStageSort((prev) =>
+                                          removeMultiSort(prev, "stage"),
+                                        )
+                                      }
+                                      options={stageOpts}
+                                      selected={stageFilterValues}
+                                      onApplyFilter={setStageFilterValues}
+                                    />
+                                  </th>
+                                  <th className="py-2 text-right">
+                                    <ExcelColumnFilter
+                                      title="Cantidad"
+                                      numeric
+                                      activeSort={countColState.dir}
+                                      sortPriority={countColState.priority}
+                                      onSort={(dir: SortDirection) =>
+                                        setStageSort((prev) =>
+                                          updateMultiSort(prev, "count", dir),
+                                        )
+                                      }
+                                      onClearSort={() =>
+                                        setStageSort((prev) =>
+                                          removeMultiSort(prev, "count"),
+                                        )
+                                      }
+                                      alignRight
+                                    />
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {sortedStages.map((row) => (
+                                  <tr
+                                    key={row.stage}
+                                    className="border-b last:border-0"
+                                  >
+                                    <td className="py-2 font-medium">
+                                      {row.label}
+                                    </td>
+                                    <td className="py-2 text-right tabular-nums">
+                                      {numberFormatter.format(row.count)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                      })()
                     )}
                   </CardContent>
                 </Card>
@@ -831,37 +935,132 @@ export const ConsolidatedReportsPage = () => {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          <th className="py-2">Gestor</th>
-                          <th className="py-2 text-right">Contactos</th>
-                          <th className="py-2 text-right">Negocios</th>
-                          <th className="py-2 text-right">Matriculados</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.bySales.map((row) => (
-                          <tr
-                            key={row.sales_id}
-                            className="border-b last:border-0"
-                          >
-                            <td className="py-2 font-medium">
-                              {row.sales_name}
-                            </td>
-                            <td className="py-2 text-right">
-                              {row.contacts_count}
-                            </td>
-                            <td className="py-2 text-right">
-                              {row.deals_count}
-                            </td>
-                            <td className="py-2 text-right">
-                              {row.matriculados_count}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    {(() => {
+                      const salesOpts = countOptions(
+                        data.bySales.map((r) => r.sales_name),
+                      );
+                      const filteredSales =
+                        salesFilterValues.length > 0
+                          ? data.bySales.filter((r) =>
+                              salesFilterValues.includes(r.sales_name),
+                            )
+                          : data.bySales;
+                      const sortedSales =
+                        salesSort.length > 0
+                          ? sortByCriteria(
+                              filteredSales,
+                              salesSort,
+                              (a, b, col, dir) => {
+                                const factor = dir === "asc" ? 1 : -1;
+                                switch (col) {
+                                  case "sales_name":
+                                    return compareTextOrNull(
+                                      a.sales_name,
+                                      b.sales_name,
+                                      false,
+                                      dir,
+                                    );
+                                  case "contacts_count":
+                                    return (
+                                      (a.contacts_count - b.contacts_count) *
+                                      factor
+                                    );
+                                  case "deals_count":
+                                    return (
+                                      (a.deals_count - b.deals_count) * factor
+                                    );
+                                  case "matriculados_count":
+                                    return (
+                                      (a.matriculados_count -
+                                        b.matriculados_count) *
+                                      factor
+                                    );
+                                }
+                              },
+                            )
+                          : filteredSales;
+
+                      const salesColProps = (col: SalesTableCol) => {
+                        const st = getSortState(salesSort, col);
+                        return {
+                          activeSort: st.dir,
+                          sortPriority: st.priority,
+                          onSort: (dir: SortDirection) =>
+                            setSalesSort((prev) =>
+                              updateMultiSort(prev, col, dir),
+                            ),
+                          onClearSort: () =>
+                            setSalesSort((prev) => removeMultiSort(prev, col)),
+                        };
+                      };
+
+                      return (
+                        <div className="overflow-x-auto smooth-scrollbar">
+                          <table className="w-full text-sm">
+                            <thead>
+                              <tr className="border-b text-left text-muted-foreground">
+                                <th className="py-2">
+                                  <ExcelColumnFilter
+                                    title="Gestor"
+                                    {...salesColProps("sales_name")}
+                                    options={salesOpts}
+                                    selected={salesFilterValues}
+                                    onApplyFilter={setSalesFilterValues}
+                                  />
+                                </th>
+                                <th className="py-2 text-right">
+                                  <ExcelColumnFilter
+                                    title="Contactos"
+                                    numeric
+                                    {...salesColProps("contacts_count")}
+                                    alignRight
+                                  />
+                                </th>
+                                <th className="py-2 text-right">
+                                  <ExcelColumnFilter
+                                    title="Negocios"
+                                    numeric
+                                    {...salesColProps("deals_count")}
+                                    alignRight
+                                  />
+                                </th>
+                                <th className="py-2 text-right">
+                                  <ExcelColumnFilter
+                                    title="Matriculados"
+                                    numeric
+                                    {...salesColProps("matriculados_count")}
+                                    alignRight
+                                  />
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {sortedSales.map((row) => (
+                                <tr
+                                  key={row.sales_id}
+                                  className="border-b last:border-0"
+                                >
+                                  <td className="py-2 font-medium">
+                                    {row.sales_name}
+                                  </td>
+                                  <td className="py-2 text-right tabular-nums">
+                                    {numberFormatter.format(row.contacts_count)}
+                                  </td>
+                                  <td className="py-2 text-right tabular-nums">
+                                    {numberFormatter.format(row.deals_count)}
+                                  </td>
+                                  <td className="py-2 text-right tabular-nums">
+                                    {numberFormatter.format(
+                                      row.matriculados_count,
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })()}
                   </CardContent>
                 </Card>
               </div>

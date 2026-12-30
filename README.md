@@ -1,128 +1,75 @@
-# Atomic CRM
+# CRM Edu
 
-A full-featured CRM built with React, shadcn-admin-kit, and Supabase.
+CRM educativo para la gestión de admisiones y seguimiento de posgrados (**Maestría en Educación** y **Doctorado en Educación**). Construido sobre React 19, `shadcn-admin-kit` / `ra-core`, Tailwind CSS v4, una única Serverless Function en Vercel y Neon PostgreSQL.
 
-<https://github.com/user-attachments/assets/0d7554b5-49ef-41c6-bcc9-a76214fc5c99>
+## Características principales
 
-Atomic CRM is free and open-source. You can test it online at <https://marmelab.com/atomic-crm-demo>.
+- **Embudo de posgrados:** Etapas `Interesado → Contactado → Inscrito → Entrevista → Admitido → Matriculado → No Interesado`, vista rápida modal e hitos visuales en notas.
+- **Tabla de contactos esencial:** 7 columnas enfocadas en Nombre, Etapa, Correo / Teléfono, Programa, Temperatura, Tareas y Última modificación con autor.
+- **Gestión de Periodos / Cohortes (`/periods`):** Apertura y cierre de periodos, periodo por defecto, selector global en el encabezado y protección de escritura en periodos cerrados (`server/periodGuard.ts`).
+- **Web-to-Lead (`/interesado`):** Formulario público con asignación automática Round-Robin entre gestores activos.
+- **Checklist documental en Cloudflare R2:** Subida privada autenticada con cuota estricta de **9 GB** controlada en `public.storage_objects`.
+- **Comunicación integrada:**
+  - Correo enriquecido sanitizado (`DOMPurify`), plantillas por etapa y firma editable sobre Gmail SMTP / Resend.
+  - Agendamiento de reuniones con **Cal.com API v2** desde la ficha de contacto.
+  - Diálogo de **WhatsApp** para seguimiento directo.
+- **Tiempo real con Pusher (`mt1`):** Sincronización instantánea vía WebSocket nativo y `BroadcastChannel` sin *polling* constante.
+- **Consolidado y reportes:** Vistas guardadas, gráficas Nivo y alertas SLA por cron (`GET /api/cron/sla-alerts`).
+- **Interfaz institucional suave:** Componentes de selección y formularios estandarizados en español según `.agents/skills/soft-institutional-ui/SKILL.md`.
 
-## Features
+## Requisitos previos
 
-- 📇 **Organize Contacts**: Keep all your contacts in one easily accessible place.
-- ⏰ **Create Tasks & Set Reminders**: Never miss a follow-up or deadline.
-- 📝 **Take Notes**: Capture important details and insights effortlessly.
-- ✉️ **Capture Emails**: CC Atomic CRM to automatically save communications as notes.
-- 📊 **Manage Deals**: Visualize and track your sales pipeline in a Kanban board.
-- 🔄 **Import & Export Data**: Easily transfer contacts in and out of the system.
-- 🔐 **Control Access**: Log in with Google, Azure, Keycloak, and Auth0.
-- 📜 **Track Activity History**: View all interactions in aggregated activity logs.
-- 🔗 **Integrate via API**: Connect seamlessly with other systems using our API.
-- 🛠️ **Customize Everything**: Add custom fields, change the theme, and replace any component to fit your needs.
-- 📦 **Stay Up To Date**: Pull the latest component updates into your CRM via the Atomic CRM shadcn registry.
+- Node.js 24 LTS (ver `.nvmrc`)
+- Una base de datos **Neon PostgreSQL** (`DATABASE_URL` *pooled*)
+- Variables de entorno configuradas en `.env` (usa `.env.example` como plantilla)
 
-## Installation
+## Cómo correrlo localmente
 
-To run this project locally, you will need the following tools installed on your computer:
+1. Instala las dependencias:
 
-- Make
-- Node 24 LTS
-- Docker (required by Supabase)
+   ```sh
+   npm install
+   ```
 
-Create your own repository from the [`marmelab/atomic-crm`](https://github.com/marmelab/atomic-crm) template: click **Use this template** > **Create a new repository** (or follow [this link](https://github.com/new?template_name=atomic-crm&template_owner=marmelab)), choose a name and a visibility, then clone it locally:
+2. Configura tu archivo `.env` a partir de `.env.example` (mínimo `DATABASE_URL` y `AUTH_SECRET`).
 
-```sh
-git clone https://github.com/[username]/my-crm.git
-```
+3. Aplica el esquema en Neon:
 
-Alternatively, the [GitHub CLI](https://cli.github.com/) does both steps at once:
+   ```sh
+   npm run db:migrate
+   ```
 
-```sh
-gh repo create my-crm --template marmelab/atomic-crm --public --clone
-```
+4. Crea el primer usuario administrador (requiere `ADMIN_EMAIL` y `ADMIN_PASSWORD` en `.env`):
 
-Install dependencies:
+   ```sh
+   node --env-file=.env scripts/seed-admin.mjs
+   ```
 
-```sh
-cd my-crm
-make install
-```
+5. Inicia el servidor de desarrollo (frontend Vite + API local vía `scripts/viteApiPlugin.ts`):
 
-This will install the dependencies for the frontend and the backend, including a local Supabase instance.
+   ```sh
+   npm run dev
+   ```
 
-Once your app is configured, start the app locally with the following command:
+   Abre [http://localhost:5173/](http://localhost:5173/).
 
-```sh
-make start
-```
+## Comandos útiles
 
-This will start the Vite dev server for the frontend, the local Supabase instance for the API, and a Postgres database (thanks to Docker).
+| Comando | Descripción |
+| --- | --- |
+| `npm run dev` | Servidor Vite con API local integrada |
+| `npm run build` | Compila TypeScript y genera el bundle en `dist/` |
+| `npm run typecheck` | Verificación de tipos (`tsconfig.app.json`) |
+| `npm run lint` | Ejecuta ESLint con `--max-warnings 0` |
+| `npm run prettier` | Verifica el formato con Prettier |
+| `npm run test:server` | Pruebas unitarias de `server/` y `scripts/` (Vitest) |
+| `npm run test:unit:app` | Pruebas unitarias del frontend (Vitest) |
+| `npm run db:migrate` | Ejecuta las migraciones SQL en Neon |
 
-You can then access the app via [http://localhost:5173/](http://localhost:5173/). You will be prompted to create the first user.
+## Documentación
 
-If you need debug the backend, you can access the following services:
-
-- Supabase dashboard: [http://localhost:54323/](http://localhost:54323/)
-- REST API: [http://127.0.0.1:54321](http://127.0.0.1:54321)
-- Attachments storage: [http://localhost:54323/project/default/storage/buckets/attachments](http://localhost:54323/project/default/storage/buckets/attachments)
-- Inbucket email testing service: [http://localhost:54324/](http://localhost:54324/)
-
-## Documentation
-
-The user and developer documentation for this project is available [in the `doc/` directory](./doc/). You can also read it online at [https://marmelab.com/atomic-crm/doc/](https://marmelab.com/atomic-crm/doc/).
-
-## Testing Changes
-
-This project contains unit tests and e2e. 
-Run unit test with the following command:
-
-```sh
-make test
-```
-
-Run e2e test with:
-
-```sh
-make test-e2e
-```
-
-Note: the `make test-e2e` will run the the e2e test in ui mode against a vite server with hot reload for ease of development. On the CI the e2e test will be run against the built app. If you need to run the test against the built file instead. You can run:
-
-```sh
-make build && make start-e2e-ci # To build the app and launch the CI e2e environment (serving the built app)
-# followed by
-npx playwright test --ui
-```
-
-You can add your own unit tests powered by Jest anywhere in the `src` directory. The test files should be named `*.test.tsx` or `*.test.ts`.
-And you can also add your own e2e test. The e2e test files should be placed inside the `./e2e` folder
-
-## Shadcn Registry
-
-Atomic CRM components are published as a [shadcn registry](https://marmelab.com/atomic-crm/r/atomic-crm.json). This registry can't be used to bootstrap a new CRM app (use [Installation](#installation) for that), but it's a convenient way to keep the components of your CRM in sync with upstream.
-
-### For Users: Getting Updates
-
-Once you've created and customized your CRM, periodically run the following command to pull in the latest component updates:
-
-```sh
-npx shadcn add https://marmelab.com/atomic-crm/r/atomic-crm.json -o -y
-```
-
-- `-o` overwrites the files that changed upstream
-- `-y` skips the confirmation prompt (prefer this over piping `yes |` into the command)
-
-Commit your work before running this command so you can review the diff and resolve any conflict with your own customizations. See the [Getting Updates](https://marmelab.com/atomic-crm/doc/developers/getting-updates/) chapter of the documentation for details.
-
-### For Contributors: How The Registry Is Built
-
-The registry file is kept up to date automatically:
-
-- The `registry.json` file is automatically generated by the `scripts/generate-registry.mjs` script as a pre-commit hook (`make registry-gen`).
-- The `https://marmelab.com/atomic-crm/r/atomic-crm.json` file is automatically built and published by the CI/CD pipeline (`make registry-build`, `make registry-deploy`).
-
-> [!WARNING]  
-> If the `registry.json` misses some changes you made, you MUST update the `scripts/generate-registry.mjs` to include those changes.
-
-## License
-
-This project is licensed under the MIT License, courtesy of [Marmelab](https://marmelab.com). See the [LICENSE.md](./LICENSE.md) file for details.
+- [CONTEXT.md](./CONTEXT.md) — Bitácora viva: estado actual, dónde quedamos, bloqueos y próximo paso.
+- [CHANGELOG.md](./CHANGELOG.md) — Historial corto de cambios terminados.
+- [docs/PRD.md](./docs/PRD.md) — Requerimientos, casos de uso y alcance del producto.
+- [docs/SDD.md](./docs/SDD.md) — Arquitectura y diseño técnico detallado.
+- [docs/ROADMAP.md](./docs/ROADMAP.md) — Fases y tareas grandes hacia adelante.
