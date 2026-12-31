@@ -6,7 +6,7 @@ import { getCanonicalBaseUrl, parseJsonBody } from "../security.js";
 
 export async function handleUsersRoute(
   req: Request,
-  url: URL,
+  _url: URL,
   apiPath: string,
   db: Pool,
   currentSale: SessionSale,

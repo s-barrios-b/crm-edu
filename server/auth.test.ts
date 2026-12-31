@@ -3,7 +3,7 @@ import {
   clearSessionCookie,
   createSessionCookie,
   handleAuthRoute,
-} from "./auth";
+} from "./auth.js";
 
 describe("server/auth session cookies", () => {
   it("creates a session-only cookie without Max-Age", async () => {

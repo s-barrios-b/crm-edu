@@ -66,7 +66,7 @@ export function getDb(): Pool {
       connectionTimeoutMillis: 8_000,
     });
     // Prevent unhandled 'error' events from crashing the serverless function on Neon auto-suspend
-    pool.on("error", (err) => {
+    pool.on("error", (err: unknown) => {
       console.error("[Neon Pool Error]", err);
       if (poolInstance === pool) {
         poolInstance = null;

@@ -254,13 +254,15 @@ export async function assertResourceWriteAllowed(
         .filter((n) => Number.isInteger(n) && n > 0);
       if (numericIds.length === 0) return null;
 
+      const periods = await loadPeriodsPolicy(db);
+      if (periods.length === 0) return null;
+      const byCode = new Map(periods.map((p) => [p.code, p]));
+
       if (incomingCohorte) {
-        const targetErr = await assertPeriodWritableBySale(
-          db,
-          incomingCohorte,
-          currentSale,
-        );
-        if (targetErr) return targetErr;
+        const target = byCode.get(incomingCohorte);
+        if (target && !isPeriodWritableByGestor(target, currentSale.id)) {
+          return forbiddenPeriodResponse(target.code);
+        }
       }
 
       // Vectorized check (avoids N+1 queries per contact)
@@ -285,7 +287,6 @@ export async function assertResourceWriteAllowed(
         ),
       ]);
 
-      const byCode = new Map(periods.map((p) => [p.code, p]));
       const hasAnyWritablePeriod = periods.some((p) =>
         isPeriodWritableByGestor(p, currentSale.id),
       );

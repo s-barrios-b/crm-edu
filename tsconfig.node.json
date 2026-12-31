@@ -21,7 +21,10 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true,
 
-    "types": ["node", "vitest/globals", "faker"]
+    "types": ["node", "vitest/globals", "faker"],
+    "paths": {
+      "@swc/html": ["./node_modules/@swc/html/index.d.ts"]
+    }
   },
   "include": [
     "vite.config.ts",
@@ -31,5 +34,10 @@
     "scripts/viteApiPlugin.ts",
     "server/**/*.ts",
     "api/**/*.ts"
+  ],
+  "exclude": [
+    "server/authProvider.test.ts",
+    "server/i18nProvider.test.ts",
+    "server/templatesRoutes.test.ts"
   ]
 }

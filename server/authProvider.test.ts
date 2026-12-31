@@ -100,7 +100,7 @@ describe("neon authProvider fresh-visit login enforcement", () => {
       administrator: true,
     };
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
       if (url === "/api/auth/logout") {
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -146,7 +146,7 @@ describe("neon authProvider fresh-visit login enforcement", () => {
       last_name: "CUC",
       administrator: false,
     };
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
       if (url === "/api/auth/me") {
         return new Response(JSON.stringify({ authenticated: true, sale }), {
